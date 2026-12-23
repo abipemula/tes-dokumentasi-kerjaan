@@ -1,15 +1,15 @@
 import { apiClient } from '../config/api'
 import { SITE_CONFIG } from '../config/siteConfig'
 
-const SETTINGS_CACHE_KEY = 'riglog_settings_cache_v2'
+const SETTINGS_CACHE_KEY = 'riglog_settings_cache_v3'
 
 const DEFAULT_SETTINGS = {
   profile: {
-    username: 'Raka Pratama',
-    role: 'Kepala Inventaris & QC Gudang',
-    storeBranch: 'RigLog Hardware Hub — Cabang Utama',
+    username: 'Admin',
+    role: 'Pengelola',
+    storeBranch: '',
     avatar: null,
-    bio: 'Bertanggung jawab atas pencatatan stok masuk/keluar, audit nomor seri (S/N), dan pengelolaan katalog komponen PC rakitan.',
+    bio: '',
   },
   brandLogos: {},
   navIcons: {},
@@ -18,11 +18,9 @@ const DEFAULT_SETTINGS = {
 
 const normalizeSettings = (data = {}) => ({
   profile: { ...DEFAULT_SETTINGS.profile, ...(data.profile || {}) },
-  brandLogos: data.brandLogos || {},
+  brandLogos: {},
   navIcons: data.navIcons || {},
-  socialMedia: Array.isArray(data.socialMedia)
-    ? data.socialMedia
-    : DEFAULT_SETTINGS.socialMedia,
+  socialMedia: Array.isArray(data.socialMedia) ? data.socialMedia : [],
 })
 
 export const readCachedSettings = () => {

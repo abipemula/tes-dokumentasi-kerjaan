@@ -322,40 +322,15 @@ export const DEFAULT_DATA = {
   ],
   settings: {
     profile: {
-      username: "Raka Pratama",
-      role: "Kepala Inventaris & QC Gudang",
-      storeBranch: "RigLog Hardware Hub — Cabang Utama",
+      username: "Admin",
+      role: "Pengelola",
+      storeBranch: "",
       avatar: null,
-      bio: "Bertanggung jawab atas pencatatan stok masuk/keluar, audit nomor seri (S/N), dan pengelolaan katalog komponen PC rakitan.",
+      bio: "",
     },
     brandLogos: {},
     navIcons: {},
-    socialMedia: [
-      {
-        id: "instagram",
-        name: "Instagram Prodi",
-        handle: "@prodi_official",
-        url: "https://www.instagram.com/",
-      },
-      {
-        id: "youtube",
-        name: "YouTube Prodi",
-        handle: "Official Channel Prodi",
-        url: "https://www.youtube.com/",
-      },
-      {
-        id: "linkedin",
-        name: "LinkedIn Prodi",
-        handle: "Program Studi",
-        url: "https://www.linkedin.com/",
-      },
-      {
-        id: "website",
-        name: "Website Resmi Prodi",
-        handle: "portal.prodi.ac.id",
-        url: "https://www.google.com/",
-      },
-    ],
+    socialMedia: [],
   },
 };
 

@@ -7,6 +7,7 @@ import {
   uploadBufferToDrive,
   getFileFromDrive,
   deleteFileFromDrive,
+  listFilesInDriveFolder,
   verifyDriveConnection,
 } from "../services/driveService.js";
 
@@ -52,6 +53,41 @@ router.get("/status", async (req, res) => {
   });
 });
 
+// Ambil daftar semua file/foto di folder Google Drive target
+router.get("/list", async (req, res) => {
+  try {
+    if (!isGoogleDriveConfigured()) {
+      return res.status(503).json({
+        error:
+          "Google Drive belum dikonfigurasi di server. Lengkapi variabel GOOGLE_* di .env.",
+      });
+    }
+
+    const { folder, files } = await listFilesInDriveFolder({
+      pageSize: req.query.limit || 100,
+    });
+
+    const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
+    const host = req.get("host") || `localhost:${process.env.PORT || 3000}`;
+
+    const enriched = files.map((file) => ({
+      ...file,
+      url: `${protocol}://${host}/api/media/${file.id}`,
+    }));
+
+    return res.json({
+      success: true,
+      folder,
+      count: enriched.length,
+      data: enriched,
+    });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({
+      error: err.message || "Gagal mengambil daftar foto dari Google Drive.",
+    });
+  }
+});
+
 // Upload foto/dokumen/video (base64 dataUrl) ke Google Drive (hanya Admin)
 router.post("/upload", requireAdmin, async (req, res) => {
   try {
@@ -62,7 +98,7 @@ router.post("/upload", requireAdmin, async (req, res) => {
       });
     }
 
-    const { dataUrl, filename, folderPath } = req.body || {};
+    const { dataUrl, filename, folderPath, description, workDate } = req.body || {};
     const { mimeType, ext, buffer } = parseDataUrl(dataUrl);
 
     const uploaded = await uploadBufferToDrive({
@@ -71,6 +107,8 @@ router.post("/upload", requireAdmin, async (req, res) => {
       mimeType,
       ext,
       folderPath,
+      description,
+      workDate,
     });
 
     const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";

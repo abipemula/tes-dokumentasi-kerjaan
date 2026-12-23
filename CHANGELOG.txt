@@ -1,0 +1,50 @@
+================================================================================
+DOKUMENTASI PERUBAHAN (CHANGELOG) - APLIKASI DOKUMENTASI KERJA
+================================================================================
+
+[2026-12-23 21:35 WIB] Setup Awal & Integrasi Google Drive Storage
+--------------------------------------------------------------------------------
+- Memisahkan proyek ke folder kerja baru (terputus dari repo TA kuliah).
+- Memasang package `googleapis` di backend (`riglog-api`).
+- Menambahkan service Google Drive (`src/services/driveService.js`) dan endpoint
+  media (`/api/media/status`, `/api/media/upload`, `/api/media/:fileId`,
+  `DELETE /api/media/:fileId`).
+- Menambahkan script helper `npm run gdrive:auth` dan `npm run gdrive:test`.
+- Membersihkan file sisa TA PPB (makalah, panduan asistensi/responsi, docs lama,
+  Postman collection lama, gambar uji coba lama) dan push repo bersih ke GitHub.
+
+[2026-12-23 22:25 WIB] Pembersihan UI Katalog PC & Galeri Foto Google Drive
+--------------------------------------------------------------------------------
+- Menghapus seluruh konten katalog komponen PC (Rekomendasi, Produk Terlaris,
+  Produk Pilihan, Daftar Stok Komponen, Shop by Brand, KPI SKU/Stok/Valuasi)
+  dengan tetap mempertahankan Mode Admin.
+- Menghapus teks TA PPB dan deskripsi inventaris komputer di Header, Footer,
+  Splash Screen, dan halaman Profil.
+- Mengosongkan tautan media sosial pribadi/prodi (termasuk di database) dan
+  menghapus pengaturan logo brand di halaman Profil.
+- Mengosongkan halaman Stok Log dan Keranjang sementara tanpa menghapus tab-nya.
+- Mengubah halaman Gudang menjadi Galeri Foto Google Drive (`GET /api/media/list`)
+  yang menampilkan seluruh foto di folder `Dokum Alat` lengkap dengan pratinjau
+  lightbox, upload foto, dan hapus foto.
+- Mempertahankan Bottom Navbar dan tombol mengambang Install App (PWA).
+
+[2026-12-23 22:50 WIB] Highlight Beranda, Form Upload Deskripsi+Tanggal, & Jam Realtime
+--------------------------------------------------------------------------------
+- Beranda (`CatalogPage.jsx`):
+  * Menambahkan Highlight Acak 3 Foto dari folder Google Drive lengkap dengan
+    tombol "Acak Ulang" dan lightbox pratinjau.
+- Upload & Galeri Gudang (`WarehousePage.jsx`, `driveService.js`, `mediaRoutes.js`):
+  * Menambahkan form upload dengan input Tanggal Pengerjaan (`workDate`) dan
+    Deskripsi Pekerjaan (`description`) yang disimpan langsung di metadata file
+    Google Drive (`description` & `appProperties.workDate`).
+  * Mengurutkan daftar foto secara otomatis dari upload terbaru ke terlama.
+  * Menampilkan tanggal pengerjaan dan deskripsi pada kartu foto, pencarian,
+    serta lightbox pratinjau.
+- Header (`Header.jsx`):
+  * Menambahkan indikator tanggal dan jam realtime berukuran ringkas di bagian
+    atas tengah header (responsif dan tetap terlihat jelas di layar HP).
+- Navigasi & Footer (`BottomNav.jsx`, `Footer.jsx`, `siteConfig.js`):
+  * Mengubah label tab "Katalog" di Bottom Navbar menjadi "Beranda".
+  * Menghapus simbol copyright (©) dan mengganti tahun footer menjadi dinamis
+    mengikuti tahun berjalan (`Dokumentasi Kerja · YYYY`).
+================================================================================

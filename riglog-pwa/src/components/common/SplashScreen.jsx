@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { ArrowRight } from 'lucide-react'
 import './SplashScreen.css'
 
-export default function SplashScreen({ onFinish, duration = 2200 }) {
+export default function SplashScreen({ onFinish, duration = 1800 }) {
   const [isFading, setIsFading] = useState(false)
   const dismissedRef = useRef(false)
 
@@ -28,15 +28,9 @@ export default function SplashScreen({ onFinish, duration = 2200 }) {
       onClick={handleDismiss}
       role="dialog"
       aria-modal="true"
-      aria-label="RigLog Intro"
+      aria-label="Intro Aplikasi"
     >
-      <div className="splash-chip">
-        <img src="/logo.jpg" alt="RigLog Logo" className="splash-logo-img" />
-      </div>
       <div className="splash-brand-name">RIGLOG</div>
-      <div className="splash-brand-sub">
-        SISTEM INVENTARIS GUDANG &amp; KATALOG KOMPONEN PC
-      </div>
       <button
         type="button"
         className="splash-skip-btn"
@@ -45,7 +39,7 @@ export default function SplashScreen({ onFinish, duration = 2200 }) {
           handleDismiss()
         }}
       >
-        <span>Masuk ke Sistem Gudang</span>
+        <span>Masuk ke Aplikasi</span>
         <ArrowRight size={15} />
       </button>
     </main>

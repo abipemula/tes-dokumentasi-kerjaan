@@ -185,8 +185,8 @@ export default function PWABadge() {
           type="button"
           className="pwa-fab-install"
           onClick={handleInstallClick}
-          title="Install Aplikasi RigLog ke perangkat"
-          aria-label="Install Aplikasi RigLog"
+          title="Install Aplikasi ke perangkat"
+          aria-label="Install Aplikasi"
         >
           <Download size={17} />
           <span>Install App</span>
@@ -208,7 +208,7 @@ export default function PWABadge() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Smartphone size={22} color="#ec1c24" />
                 <h3 className="modal-title display" style={{ margin: 0 }}>
-                  Cara Install RigLog PWA
+                  Cara Install Aplikasi (PWA)
                 </h3>
               </div>
               <button
@@ -225,7 +225,7 @@ export default function PWABadge() {
             </p>
             <ol className="detail-steps" style={{ fontSize: '0.86rem', marginBottom: '12px' }}>
               <li>
-                <strong>Chrome / Edge Desktop:</strong> Klik ikon <em>Install</em> (layar dengan panah bawah) di ujung kanan address bar, atau klik menu <strong>⋮ → Cast, save, and share → Install RigLog</strong>.
+                <strong>Chrome / Edge Desktop:</strong> Klik ikon <em>Install</em> (layar dengan panah bawah) di ujung kanan address bar, atau klik menu <strong>⋮ → Cast, save, and share → Install App</strong>.
               </li>
               <li>
                 <strong>Android (Chrome):</strong> Ketuk menu <strong>⋮</strong> di pojok kanan atas → pilih <strong>Add to Home Screen / Install App</strong>.

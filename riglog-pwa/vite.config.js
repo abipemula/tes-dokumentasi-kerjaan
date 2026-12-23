@@ -11,10 +11,10 @@ export default defineConfig({
       devOptions: { enabled: true },
       manifest: {
         id: '/',
-        name: 'RigLog — Hardware Inventory & Catalog System',
-        short_name: 'RigLog',
+        name: 'Dokumentasi Kerja',
+        short_name: 'DokumKerja',
         description:
-          'Sistem inventaris terintegrasi untuk pencatatan, pemantauan stok, dan pengelolaan katalog komponen komputer pada toko hardware.',
+          'Aplikasi dokumentasi kerja lapangan dengan penyimpanan foto Google Drive.',
         start_url: '/',
         scope: '/',
         display: 'standalone',

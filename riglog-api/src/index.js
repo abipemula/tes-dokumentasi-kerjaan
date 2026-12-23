@@ -63,7 +63,7 @@ if (!process.env.VERCEL) {
 // Prioritas: Google Drive (jika dikonfigurasi) -> fallback cloud base64 / disk lokal
 app.post("/api/upload", requireAdmin, async (req, res) => {
   try {
-    const { dataUrl, filename, folderPath } = req.body || {};
+    const { dataUrl, filename, folderPath, description, workDate } = req.body || {};
     if (!dataUrl || typeof dataUrl !== "string") {
       return res.status(400).json({ error: "Field dataUrl wajib diisi." });
     }
@@ -76,6 +76,8 @@ app.post("/api/upload", requireAdmin, async (req, res) => {
         mimeType,
         ext,
         folderPath,
+        description,
+        workDate,
       });
 
       const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";

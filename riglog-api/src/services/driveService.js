@@ -146,6 +146,8 @@ export const uploadBufferToDrive = async ({
   mimeType,
   ext,
   folderPath,
+  description,
+  workDate,
 }) => {
   const drive = getDriveClient();
   const targetFolderId = await ensureSubfolderPath(folderPath);
@@ -154,16 +156,29 @@ export const uploadBufferToDrive = async ({
   const resolvedExt = ext || MIME_TO_EXT[mimeType] || "bin";
   const finalName = `${safeBase}_${Date.now()}.${resolvedExt}`;
 
-  const response = await drive.files.create({
-    requestBody: {
-      name: finalName,
-      parents: [targetFolderId],
+  const cleanDesc = typeof description === "string" ? description.trim() : "";
+  const cleanWorkDate =
+    typeof workDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(workDate.trim())
+      ? workDate.trim()
+      : new Date().toISOString().slice(0, 10);
+
+  const requestBody = {
+    name: finalName,
+    parents: [targetFolderId],
+    ...(cleanDesc ? { description: cleanDesc } : {}),
+    appProperties: {
+      workDate: cleanWorkDate,
     },
+  };
+
+  const response = await drive.files.create({
+    requestBody,
     media: {
       mimeType,
       body: Readable.from(buffer),
     },
-    fields: "id, name, mimeType, size, webViewLink, createdTime",
+    fields:
+      "id, name, mimeType, size, description, appProperties, webViewLink, createdTime",
   });
 
   const file = response.data;
@@ -172,6 +187,8 @@ export const uploadBufferToDrive = async ({
     filename: file.name,
     mimeType: file.mimeType || mimeType,
     size: file.size ? Number(file.size) : buffer.length,
+    description: file.description || cleanDesc,
+    workDate: file.appProperties?.workDate || cleanWorkDate,
     webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
     createdTime: file.createdTime,
   };
@@ -206,6 +223,47 @@ export const deleteFileFromDrive = async (fileId) => {
   const drive = getDriveClient();
   await drive.files.delete({ fileId });
   return { deleted: true, fileId };
+};
+
+export const listFilesInDriveFolder = async ({ pageSize = 100 } = {}) => {
+  const drive = getDriveClient();
+  const folderId = process.env.GOOGLE_DRIVE_FOLDER_ID.trim();
+
+  const [folderRes, listRes] = await Promise.all([
+    drive.files.get({
+      fileId: folderId,
+      fields: "id, name",
+    }),
+    drive.files.list({
+      q: `'${folderId}' in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'`,
+      fields:
+        "files(id, name, mimeType, size, description, appProperties, createdTime, modifiedTime, webViewLink, imageMediaMetadata(width, height))",
+      orderBy: "createdTime desc",
+      pageSize: Math.min(Math.max(Number(pageSize) || 100, 1), 200),
+      spaces: "drive",
+    }),
+  ]);
+
+  const files = (listRes.data.files || [])
+    .map((f) => ({
+      id: f.id,
+      name: f.name,
+      mimeType: f.mimeType || "application/octet-stream",
+      size: f.size ? Number(f.size) : 0,
+      description: f.description || "",
+      workDate: f.appProperties?.workDate || (f.createdTime ? f.createdTime.slice(0, 10) : ""),
+      createdTime: f.createdTime,
+      modifiedTime: f.modifiedTime,
+      webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,
+      width: f.imageMediaMetadata?.width || null,
+      height: f.imageMediaMetadata?.height || null,
+    }))
+    .sort((a, b) => new Date(b.createdTime || 0) - new Date(a.createdTime || 0));
+
+  return {
+    folder: folderRes.data,
+    files,
+  };
 };
 
 export const verifyDriveConnection = async () => {

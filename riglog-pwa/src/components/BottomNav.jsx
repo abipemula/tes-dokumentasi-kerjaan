@@ -41,9 +41,9 @@ export const NAV_ICON_CATALOG = {
 }
 
 export const BOTTOM_TABS = [
-  { id: 'Catalog', label: 'Katalog', defaultIcon: 'Cpu' },
+  { id: 'Catalog', label: 'Beranda', defaultIcon: 'LayoutGrid' },
   { id: 'StockLogs', label: 'Stok Log', defaultIcon: 'ArrowLeftRight' },
-  { id: 'Favorites', label: 'Keranjang', defaultIcon: 'ShoppingCart', hasBadge: true },
+  { id: 'Favorites', label: 'Keranjang', defaultIcon: 'ShoppingCart', hasBadge: false },
   { id: 'Warehouse', label: 'Gudang', defaultIcon: 'Boxes' },
   { id: 'Profile', label: 'Profil/About', defaultIcon: 'UserCheck' },
 ]

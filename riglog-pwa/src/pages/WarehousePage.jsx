@@ -1,268 +1,638 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import {
-  Boxes,
-  MapPin,
-  Building2,
-  Phone,
-  Mail,
-  ArrowRight,
-  Plus,
-  Minus,
+  Images,
+  RefreshCw,
+  Upload,
+  Loader,
+  Search,
+  ExternalLink,
+  Trash2,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  AlertCircle,
   CheckCircle2,
+  FolderOpen,
+  Download,
+  Calendar,
+  ImagePlus,
 } from 'lucide-react'
-import hardwareService from '../services/hardwareService'
-import { useHardware } from '../hooks/useHardware'
-import { HARDWARE_CATEGORIES, HARDWARE_SUPPLIERS } from '../data/hardwareData'
-import { formatPrice } from '../utils/helpers'
+import uploadService from '../services/uploadService'
+import ConfirmModal from '../components/modals/ConfirmModal'
+import { formatDateTime } from '../utils/helpers'
+
+const getTodayISO = () => {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+const formatFileSize = (bytes) => {
+  const n = Number(bytes || 0)
+  if (!n) return '-'
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`
+}
+
+const formatWorkDate = (dateStr) => {
+  if (!dateStr) return '-'
+  const parsed = new Date(`${dateStr}T00:00:00`)
+  if (Number.isNaN(parsed.getTime())) return dateStr
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed)
+}
 
 /**
- * WarehousePage — Halaman 4: Pemantauan Zona Rak Gudang & Direktori Supplier Resmi.
+ * WarehousePage — Galeri Foto Google Drive (Folder Dokum Alat).
+ * Diurutkan otomatis dari upload terbaru ke terlama.
+ * Setiap upload dilengkapi Tanggal Pengerjaan & Deskripsi Pekerjaan.
  */
-export default function WarehousePage({ isAdmin = false, onSelectCategory }) {
-  const { items: products } = useHardware()
-  const [categories, setCategories] = useState(HARDWARE_CATEGORIES)
-  const [suppliers, setSuppliers] = useState(HARDWARE_SUPPLIERS)
-  const [showAddSupplier, setShowAddSupplier] = useState(false)
-  const [supplierForm, setSupplierForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    address: '',
-  })
+export default function WarehousePage({ isAdmin = false, openUploadSignal = 0 }) {
+  const [files, setFiles] = useState([])
+  const [folderName, setFolderName] = useState('Dokum Alat')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [search, setSearch] = useState('')
+
+  // Form upload (deskripsi + tanggal pengerjaan + pilih 1/banyak foto)
+  const [showUploadForm, setShowUploadForm] = useState(false)
+  const [selectedFiles, setSelectedFiles] = useState([])
+  const [workDate, setWorkDate] = useState(getTodayISO)
+  const [description, setDescription] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState('')
   const [feedback, setFeedback] = useState('')
 
+  const [previewIndex, setPreviewIndex] = useState(-1)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const fileInputRef = useRef(null)
+
   useEffect(() => {
-    hardwareService.getCategories().then((res) => {
-      if (Array.isArray(res) && res.length > 0) setCategories(res)
-    })
-    hardwareService.getSuppliers().then((res) => {
-      if (Array.isArray(res) && res.length > 0) setSuppliers(res)
-    })
+    if (openUploadSignal > 0 && isAdmin) {
+      setShowUploadForm(true)
+    }
+  }, [openUploadSignal, isAdmin])
+
+  const fetchFiles = async () => {
+    try {
+      setLoading(true)
+      setError('')
+      const res = await uploadService.listDriveFiles(100)
+      if (res?.success) {
+        const sorted = (Array.isArray(res.data) ? res.data : []).sort(
+          (a, b) => new Date(b.createdTime || 0) - new Date(a.createdTime || 0),
+        )
+        setFiles(sorted)
+        if (res.folder?.name) setFolderName(res.folder.name)
+      } else {
+        setError('Gagal memuat daftar foto dari Google Drive.')
+      }
+    } catch (err) {
+      setError(err.message || 'Gagal terhubung ke Google Drive.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchFiles()
   }, [])
 
-  // Hitung statistik stok per kategori rak
-  const enrichedCategories = useMemo(() => {
-    return categories.map((cat) => {
-      const matching = products.filter(
-        (p) =>
-          (p.category_name || p.type || '').toLowerCase() ===
-          (cat.name || '').toLowerCase(),
-      )
-      const totalUnits = matching.reduce(
-        (acc, p) => acc + Number(p.stock || 0),
-        0,
-      )
-      const totalVal = matching.reduce(
-        (acc, p) => acc + Number(p.price || 0) * Number(p.stock || 0),
-        0,
-      )
-      return {
-        ...cat,
-        skuCount: matching.length,
-        totalUnits,
-        totalVal,
-      }
-    })
-  }, [categories, products])
+  const filteredFiles = useMemo(() => {
+    const base = [...files].sort(
+      (a, b) => new Date(b.createdTime || 0) - new Date(a.createdTime || 0),
+    )
+    if (!search.trim()) return base
+    const q = search.toLowerCase()
+    return base.filter(
+      (f) =>
+        (f.name || '').toLowerCase().includes(q) ||
+        (f.description || '').toLowerCase().includes(q) ||
+        (f.workDate || '').toLowerCase().includes(q),
+    )
+  }, [files, search])
 
-  const handleAddSupplier = async (e) => {
+  const activePreview =
+    previewIndex >= 0 && previewIndex < filteredFiles.length
+      ? filteredFiles[previewIndex]
+      : null
+
+  useEffect(() => {
+    if (previewIndex < 0) return
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setPreviewIndex(-1)
+      if (e.key === 'ArrowRight' && previewIndex < filteredFiles.length - 1) {
+        setPreviewIndex((i) => i + 1)
+      }
+      if (e.key === 'ArrowLeft' && previewIndex > 0) {
+        setPreviewIndex((i) => i - 1)
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [previewIndex, filteredFiles.length])
+
+  const handleFileSelection = (e) => {
+    const picked = Array.from(e.target.files || [])
+    setSelectedFiles(picked)
+  }
+
+  const handleSubmitUpload = async (e) => {
     e.preventDefault()
-    if (!isAdmin || !supplierForm.name.trim()) return
-    try {
-      const created = await hardwareService.createSupplier({
-        name: supplierForm.name.trim(),
-        email: supplierForm.email.trim() || 'info@distributor.co.id',
-        phone: supplierForm.phone.trim() || '021-6000000',
-        address: supplierForm.address.trim() || 'Jakarta, Indonesia',
-      })
-      setSuppliers((prev) => [created, ...prev])
-      setSupplierForm({ name: '', email: '', phone: '', address: '' })
-      setShowAddSupplier(false)
+    if (!isAdmin || selectedFiles.length === 0) {
+      setError('Pilih minimal 1 foto terlebih dahulu.')
+      return
+    }
+
+    setUploading(true)
+    setError('')
+    let successCount = 0
+    let failCount = 0
+
+    for (let i = 0; i < selectedFiles.length; i++) {
+      setUploadProgress(`Mengunggah ${i + 1} / ${selectedFiles.length} foto…`)
+      try {
+        const res = await uploadService.uploadImage(selectedFiles[i], {
+          description: description.trim(),
+          workDate: workDate || getTodayISO(),
+        })
+        if (res?.success && !res?.offline) {
+          successCount++
+        } else {
+          failCount++
+        }
+      } catch {
+        failCount++
+      }
+    }
+
+    setUploading(false)
+    setUploadProgress('')
+
+    if (successCount > 0) {
+      setSelectedFiles([])
+      setDescription('')
+      setWorkDate(getTodayISO())
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      setShowUploadForm(false)
       setFeedback(
-        `Pemasok "${created.name}" berhasil disimpan ke database gudang!`,
+        `${successCount} foto berhasil diunggah ke folder "${folderName}"${
+          failCount > 0 ? ` (${failCount} gagal)` : ''
+        }.`,
       )
+      setTimeout(() => setFeedback(''), 4500)
+      fetchFiles()
+    } else if (failCount > 0) {
+      setError('Gagal mengunggah foto. Pastikan koneksi & login Admin aktif.')
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !isAdmin) return
+    try {
+      setDeleting(true)
+      await uploadService.deleteDriveFile(deleteTarget.id)
+      setFiles((prev) => prev.filter((f) => f.id !== deleteTarget.id))
+      if (activePreview && activePreview.id === deleteTarget.id) {
+        setPreviewIndex(-1)
+      }
+      setFeedback(`File "${deleteTarget.name}" berhasil dihapus dari Google Drive.`)
       setTimeout(() => setFeedback(''), 3500)
+      setDeleteTarget(null)
     } catch (err) {
-      alert(err.message || 'Gagal menambahkan pemasok.')
+      setError(err.message || 'Gagal menghapus file dari Google Drive.')
+    } finally {
+      setDeleting(false)
     }
   }
 
   return (
     <div className="warehouse-page">
       <section className="masthead">
-        <h1 className="display">Zona Rak Gudang &amp; Direktori Pemasok</h1>
-        <p className="lede">
-          Pemetaan kapasitas lorong penyimpanan berdasarkan kategori perangkat keras dan daftar distributor resmi mitra pengadaan barang.
-        </p>
+        <div className="masthead-top-row">
+          <div>
+            <span className="status-source-badge">
+              <FolderOpen
+                size={13}
+                style={{ verticalAlign: 'middle', marginRight: '5px' }}
+              />
+              Google Drive: {folderName}
+            </span>
+            <h1 className="display">Galeri Foto Dokumentasi</h1>
+            <p className="lede">
+              Semua foto di folder Google Drive <strong>{folderName}</strong>{' '}
+              diurutkan otomatis dari yang terbaru ke terlama.
+            </p>
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn--outline btn--sm"
+              onClick={fetchFiles}
+              disabled={loading || uploading}
+            >
+              <RefreshCw size={15} className={loading ? 'spin' : ''} /> Muat Ulang
+            </button>
+
+            {isAdmin && (
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={() => setShowUploadForm((prev) => !prev)}
+                disabled={uploading}
+              >
+                {showUploadForm ? <X size={15} /> : <Upload size={15} />}{' '}
+                {showUploadForm ? 'Tutup Form' : 'Upload Foto'}
+              </button>
+            )}
+          </div>
+        </div>
       </section>
 
       {feedback && (
-        <div className="toast toast--success" style={{ marginTop: '20px' }}>
+        <div className="toast toast--success" style={{ marginTop: '18px' }}>
           <CheckCircle2 size={18} /> {feedback}
         </div>
       )}
 
-      {/* Bagian 1: Zona Rak & Kategori Komponen */}
-      <section style={{ marginTop: '24px' }}>
-        <div className="list-head">
-          <h2>
-            <Boxes size={18} style={{ verticalAlign: 'middle', marginRight: '8px' }} />
-            Peta Kapasitas Rak &amp; Kategori Komponen
-          </h2>
-          <span className="count">{enrichedCategories.length} Zona Rak Aktif</span>
+      {error && (
+        <div className="toast toast--error" style={{ marginTop: '18px' }}>
+          <AlertCircle size={18} /> {error}
         </div>
+      )}
 
-        <div className="zone-grid">
-          {enrichedCategories.map((zone) => (
-            <div
-              key={zone.id || zone.name}
-              className="zone-card"
-              onClick={() => onSelectCategory && onSelectCategory(zone.name)}
-            >
-              <div className="zone-card__top">
-                <span className="rack-pill">
-                  <MapPin size={13} /> {zone.aisle || 'Lorong Utama'}
-                </span>
-                <span className="mono-badge">{zone.skuCount} SKU</span>
-              </div>
-
-              <h3 className="zone-card__title display">{zone.name}</h3>
-              <p className="zone-card__desc">
-                {zone.description || 'Zona penyimpanan komponen komputer'}
-              </p>
-
-              <div className="zone-card__stats">
-                <div>
-                  <span className="delta-label">Total Fisik</span>
-                  <strong>{zone.totalUnits} Unit</strong>
-                </div>
-                <div>
-                  <span className="delta-label">Nilai Inventori</span>
-                  <strong>{formatPrice(zone.totalVal)}</strong>
-                </div>
-              </div>
-
-              <div className="zone-card__action">
-                <span>Buka Katalog Zona Ini</span>
-                <ArrowRight size={15} />
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Bagian 2: Direktori Supplier / Distributor Resmi */}
-      <section style={{ marginTop: '36px' }}>
-        <div className="list-head">
-          <h2>
-            <Building2
+      {/* Form Upload Foto (Tanggal Pengerjaan + Deskripsi + Multi-Foto) */}
+      {isAdmin && showUploadForm && (
+        <section className="card-box drive-upload-panel" style={{ marginTop: '20px' }}>
+          <h2 className="card-box-title">
+            <Upload
               size={18}
               style={{ verticalAlign: 'middle', marginRight: '8px' }}
             />
-            Direktori Distributor &amp; Pemasok Resmi
+            Upload Foto Dokumentasi ke Google Drive
           </h2>
-          {isAdmin && (
-            <button
-              type="button"
-              className="btn btn--outline btn--sm"
-              onClick={() => setShowAddSupplier((prev) => !prev)}
-            >
-              {showAddSupplier ? <Minus size={15} /> : <Plus size={15} />}{' '}
-              {showAddSupplier ? 'Tutup' : 'Tambah Pemasok'}
-            </button>
-          )}
-        </div>
+          <p className="card-box-desc">
+            Isi tanggal pengerjaan dan deskripsi pekerjaan, lalu pilih satu atau beberapa foto sekaligus.
+          </p>
 
-        {showAddSupplier && (
-          <form
-            onSubmit={handleAddSupplier}
-            className="card-box entry-form"
-            style={{ marginBottom: '20px' }}
-          >
-            <h3 className="card-box-title">Registrasi Mitra Distributor Baru</h3>
+          <form onSubmit={handleSubmitUpload} className="entry-form">
             <div className="form-grid">
               <div className="form-group">
-                <label className="form-label">Nama Perusahaan Distributor *</label>
+                <label htmlFor="upload-work-date" className="form-label">
+                  Tanggal Pengerjaan <span className="req">*</span>
+                </label>
                 <input
-                  type="text"
+                  id="upload-work-date"
+                  name="workDate"
+                  type="date"
                   className="form-input"
-                  placeholder="Contoh: PT Erajaya Swasembada / EMD"
-                  value={supplierForm.name}
-                  onChange={(e) =>
-                    setSupplierForm((p) => ({ ...p, name: e.target.value }))
-                  }
+                  value={workDate}
+                  onChange={(e) => setWorkDate(e.target.value)}
                   required
                 />
               </div>
+
               <div className="form-group">
-                <label className="form-label">Email Pengadaan (B2B)</label>
-                <input
-                  type="email"
-                  className="form-input"
-                  placeholder="supply@distributor.co.id"
-                  value={supplierForm.email}
-                  onChange={(e) =>
-                    setSupplierForm((p) => ({ ...p, email: e.target.value }))
-                  }
-                />
+                <label htmlFor="drive-gallery-upload" className="form-label">
+                  Pilih Foto <span className="req">*</span>
+                </label>
+                <label
+                  htmlFor="drive-gallery-upload"
+                  className="drive-file-picker-box"
+                >
+                  <ImagePlus size={18} />
+                  <span>
+                    {selectedFiles.length > 0
+                      ? `${selectedFiles.length} foto dipilih (${selectedFiles
+                          .map((f) => f.name)
+                          .slice(0, 2)
+                          .join(', ')}${selectedFiles.length > 2 ? ', …' : ''})`
+                      : 'Klik untuk pilih 1 atau banyak foto…'}
+                  </span>
+                  <input
+                    ref={fileInputRef}
+                    id="drive-gallery-upload"
+                    name="photos"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploading}
+                    onChange={handleFileSelection}
+                    className="hidden-file-input"
+                  />
+                </label>
               </div>
             </div>
-            <div className="form-grid">
-              <div className="form-group">
-                <label className="form-label">Nomor Telepon</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="021-612xxxx"
-                  value={supplierForm.phone}
-                  onChange={(e) =>
-                    setSupplierForm((p) => ({ ...p, phone: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Alamat Gudang / Kantor</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  placeholder="Mangga Dua, Jakarta Pusat"
-                  value={supplierForm.address}
-                  onChange={(e) =>
-                    setSupplierForm((p) => ({ ...p, address: e.target.value }))
-                  }
-                />
-              </div>
+
+            <div className="form-group">
+              <label htmlFor="upload-description" className="form-label">
+                Deskripsi Pekerjaan <span className="req">*</span>
+              </label>
+              <textarea
+                id="upload-description"
+                name="description"
+                rows={3}
+                className="form-textarea"
+                placeholder="Contoh: Galian saluran drainase lokasi A, Excavator PC200 — progres hari ke-2..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                required
+              />
             </div>
+
             <div className="form-actions-bar">
-              <button type="submit" className="btn btn--primary btn--sm">
-                Simpan Distributor
+              <button
+                type="button"
+                className="btn btn--outline"
+                disabled={uploading}
+                onClick={() => {
+                  setShowUploadForm(false)
+                  setSelectedFiles([])
+                  if (fileInputRef.current) fileInputRef.current.value = ''
+                }}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="btn btn--primary"
+                disabled={uploading || selectedFiles.length === 0}
+              >
+                {uploading ? (
+                  <>
+                    <Loader size={15} className="spin" />{' '}
+                    {uploadProgress || 'Mengunggah…'}
+                  </>
+                ) : (
+                  <>
+                    <Upload size={15} /> Upload ke Google Drive
+                  </>
+                )}
               </button>
             </div>
           </form>
+        </section>
+      )}
+
+      {/* Search bar */}
+      <div className="adv-filter" style={{ marginTop: '20px' }}>
+        <div className="adv-filter__search">
+          <Search size={16} className="adv-filter__icon" />
+          <input
+            id="drive-gallery-search"
+            name="search"
+            type="search"
+            placeholder="Cari berdasarkan deskripsi, tanggal pengerjaan, atau nama file…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="adv-filter__input"
+          />
+        </div>
+      </div>
+
+      {/* Daftar Foto (Terbaru ke Terlama) */}
+      <section style={{ marginTop: '18px' }}>
+        <div className="list-head">
+          <h2>
+            <Images
+              size={18}
+              style={{ verticalAlign: 'middle', marginRight: '8px' }}
+            />
+            Daftar Foto ({filteredFiles.length})
+          </h2>
+          <span className="count">Urutan: Terbaru → Terlama</span>
+        </div>
+
+        {loading && (
+          <div className="state-box">
+            <Loader size={28} className="spin" />
+            <p>Mengambil foto dari folder Google Drive “{folderName}”…</p>
+          </div>
         )}
 
-        <div className="supplier-grid">
-          {suppliers.map((sup) => (
-            <div key={sup.id || sup.name} className="supplier-card">
-              <h3 className="supplier-card__name">{sup.name}</h3>
-              {sup.specialty && (
-                <p className="supplier-card__spec">{sup.specialty}</p>
-              )}
-              <div className="supplier-card__contacts">
-                <span>
-                  <Mail size={14} /> {sup.email || '-'}
-                </span>
-                <span>
-                  <Phone size={14} /> {sup.phone || '-'}
-                </span>
-                <span>
-                  <MapPin size={14} /> {sup.address || '-'}
+        {!loading && !error && filteredFiles.length === 0 && (
+          <div className="state-box">
+            <Images size={36} stroke="var(--steel)" />
+            <h3>
+              {search
+                ? 'Tidak ada foto yang cocok dengan pencarian'
+                : `Folder "${folderName}" masih kosong`}
+            </h3>
+            <p className="lede">
+              {isAdmin
+                ? 'Klik tombol "Upload Foto" di atas untuk mengunggah foto dokumentasi beserta deskripsi & tanggal pengerjaannya.'
+                : 'Belum ada foto yang tersimpan di folder Google Drive.'}
+            </p>
+          </div>
+        )}
+
+        {!loading && filteredFiles.length > 0 && (
+          <div className="drive-gallery-grid">
+            {filteredFiles.map((file, idx) => {
+              const isImage = (file.mimeType || '').startsWith('image/')
+              return (
+                <article key={file.id} className="drive-photo-card">
+                  <button
+                    type="button"
+                    className="drive-photo-card__media"
+                    onClick={() => setPreviewIndex(idx)}
+                    title={`Buka pratinjau ${file.name}`}
+                  >
+                    {isImage ? (
+                      <img
+                        src={file.url}
+                        alt={file.description || file.name}
+                        loading="lazy"
+                        className="drive-photo-card__img"
+                      />
+                    ) : (
+                      <div className="drive-photo-card__file-fallback">
+                        <FileText size={32} />
+                        <span>{file.mimeType}</span>
+                      </div>
+                    )}
+                  </button>
+
+                  <div className="drive-photo-card__body">
+                    {file.workDate && (
+                      <div className="drive-work-date-pill">
+                        <Calendar size={12} /> {formatWorkDate(file.workDate)}
+                      </div>
+                    )}
+
+                    {file.description ? (
+                      <p className="drive-photo-card__desc">
+                        {file.description}
+                      </p>
+                    ) : (
+                      <div className="drive-photo-card__name" title={file.name}>
+                        {file.name}
+                      </div>
+                    )}
+
+                    {file.description && (
+                      <div className="drive-photo-card__subname" title={file.name}>
+                        {file.name}
+                      </div>
+                    )}
+
+                    <div className="drive-photo-card__meta">
+                      <span>{formatFileSize(file.size)}</span>
+                      <span>·</span>
+                      <span>
+                        {file.createdTime
+                          ? formatDateTime(file.createdTime)
+                          : '-'}
+                      </span>
+                    </div>
+
+                    <div className="drive-photo-card__actions">
+                      <a
+                        href={file.webViewLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="btn btn--outline btn--sm"
+                        style={{ flex: 1, justifyContent: 'center' }}
+                      >
+                        <ExternalLink size={13} /> Drive
+                      </a>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          onClick={() => setDeleteTarget(file)}
+                          title="Hapus foto dari Google Drive"
+                          aria-label={`Hapus ${file.name}`}
+                          style={{ color: 'var(--accent)' }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Lightbox Preview Modal */}
+      {activePreview && (
+        <div
+          className="drive-lightbox-backdrop"
+          onClick={() => setPreviewIndex(-1)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Pratinjau ${activePreview.name}`}
+        >
+          <div
+            className="drive-lightbox-box"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="drive-lightbox-head">
+              <div className="drive-lightbox-title-wrap">
+                <strong className="drive-lightbox-title">
+                  {activePreview.description || activePreview.name}
+                </strong>
+                <span className="drive-lightbox-sub">
+                  {activePreview.workDate
+                    ? `Tanggal Pengerjaan: ${formatWorkDate(activePreview.workDate)} · `
+                    : ''}
+                  {formatFileSize(activePreview.size)} · Upload:{' '}
+                  {activePreview.createdTime
+                    ? formatDateTime(activePreview.createdTime)
+                    : '-'}
                 </span>
               </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <a
+                  href={activePreview.url}
+                  download={activePreview.name}
+                  className="btn btn--outline btn--sm"
+                >
+                  <Download size={14} /> Unduh
+                </a>
+                <a
+                  href={activePreview.webViewLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn btn--outline btn--sm"
+                >
+                  <ExternalLink size={14} /> Buka Drive
+                </a>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setPreviewIndex(-1)}
+                  aria-label="Tutup pratinjau"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
-          ))}
+
+            <div className="drive-lightbox-stage">
+              {previewIndex > 0 && (
+                <button
+                  type="button"
+                  className="drive-lightbox-nav drive-lightbox-nav--prev"
+                  onClick={() => setPreviewIndex((i) => i - 1)}
+                  aria-label="Foto sebelumnya"
+                >
+                  <ChevronLeft size={22} />
+                </button>
+              )}
+
+              {(activePreview.mimeType || '').startsWith('image/') ? (
+                <img
+                  src={activePreview.url}
+                  alt={activePreview.description || activePreview.name}
+                  className="drive-lightbox-img"
+                />
+              ) : (
+                <div className="drive-photo-card__file-fallback">
+                  <FileText size={48} />
+                  <p>{activePreview.name}</p>
+                </div>
+              )}
+
+              {previewIndex < filteredFiles.length - 1 && (
+                <button
+                  type="button"
+                  className="drive-lightbox-nav drive-lightbox-nav--next"
+                  onClick={() => setPreviewIndex((i) => i + 1)}
+                  aria-label="Foto berikutnya"
+                >
+                  <ChevronRight size={22} />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-      </section>
+      )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Hapus Foto dari Google Drive?"
+        message={`Foto "${deleteTarget?.name}" akan dihapus permanen dari folder Google Drive "${folderName}". Lanjutkan?`}
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        danger
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   )
 }

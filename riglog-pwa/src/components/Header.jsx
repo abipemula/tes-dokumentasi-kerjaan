@@ -1,31 +1,58 @@
-import { Plus, ShieldCheck, Lock, LogOut } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { Upload, ShieldCheck, Lock, LogOut, Clock } from 'lucide-react'
+
+const formatRealtimeDate = (date) =>
+  new Intl.DateTimeFormat('id-ID', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+
+const formatRealtimeTime = (date) =>
+  new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  })
+    .format(date)
+    .replace(/\./g, ':')
 
 /**
- * Header — Top bar ringkas (Navigasi 5 halaman utama dipusatkan di BottomNav bawah).
- * Saat Mode Admin Aktif, arahkan kursor ke badge "Admin Aktif" untuk menampilkan
- * popup "Keluar Mode Admin" langsung di bawahnya tanpa konfirmasi.
+ * Header — Top bar ringkas dengan jam & tanggal realtime di bagian atas tengah,
+ * kontrol Mode Admin, dan pintasan upload foto.
  */
 function Header({
   isAdmin,
   onGoHome,
   onGoProfile,
   onLogoutAdmin,
-  onNavigateCreate,
+  onNavigateUpload,
 }) {
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
   return (
-    <header className="header">
+    <header className="header header--with-clock">
       <div
         className="header-brand-wrap"
         onClick={onGoHome}
-        style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '12px' }}
+        style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '10px' }}
       >
-        <div className="header-logo-badge">
-          <img src="/logo.jpg" alt="RigLog Logo" className="brand-logo-img" />
-        </div>
-        <div>
-          <span className="brand display">RIGLOG</span>
-          <span className="brand-tag">INVENTORY &amp; HARDWARE CATALOG</span>
-        </div>
+        <span className="brand display">RIGLOG</span>
+      </div>
+
+      {/* Tanggal & Jam Realtime di Bagian Atas Tengah (ringkas & jelas di HP) */}
+      <div className="header-clock" aria-live="off" title="Waktu sekarang (realtime)">
+        <Clock size={12} className="header-clock__icon" />
+        <span className="header-clock__date">{formatRealtimeDate(now)}</span>
+        <span className="header-clock__sep">·</span>
+        <span className="header-clock__time">{formatRealtimeTime(now)}</span>
       </div>
 
       <div className="header-right-actions">
@@ -40,7 +67,6 @@ function Header({
               <ShieldCheck size={14} /> Admin Aktif
             </button>
 
-            {/* Popup langsung muncul di bawah saat kursor mengarah ke Admin Aktif */}
             <div className="admin-dropdown-bridge">
               <div className="admin-dropdown-popup">
                 <button
@@ -64,14 +90,14 @@ function Header({
           </button>
         )}
 
-        {isAdmin && onNavigateCreate && (
+        {isAdmin && onNavigateUpload && (
           <button
             type="button"
             className="btn btn--primary btn--sm header-cta"
-            onClick={onNavigateCreate}
-            title="Tambah Komponen Baru ke Katalog"
+            onClick={onNavigateUpload}
+            title="Upload Foto ke Google Drive"
           >
-            <Plus size={15} /> Komponen Baru
+            <Upload size={15} /> Upload Foto
           </button>
         )}
       </div>
