@@ -48,3 +48,11 @@ DOKUMENTASI PERUBAHAN (CHANGELOG) - APLIKASI DOKUMENTASI KERJA
   * Menghapus simbol copyright (©) dan mengganti tahun footer menjadi dinamis
     mengikuti tahun berjalan (`Dokumentasi Kerja · YYYY`).
 ================================================================================
+
+[2026-12-23 22:55 WIB] Database Neon Baru (Bersih dari Seed Komponen PC)
+--------------------------------------------------------------------------------
+- Menghapus auto-seed tabel/data komponen PC lama (categories, suppliers,
+  products, stock_logs) di `riglog-api/src/config/db.js` agar database Neon baru
+  khusus Dokumentasi Kerja tetap bersih dan hanya menginisialisasi `app_settings`.
+- Memverifikasi koneksi backend ke Neon PostgreSQL baru & Google Drive API.
+================================================================================
