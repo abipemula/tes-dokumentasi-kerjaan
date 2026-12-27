@@ -1,10 +1,12 @@
 import express from "express";
 import { requireAdmin } from "../middleware/adminAuth.js";
+import { ActivityModel } from "../models/activityModel.js";
 import {
   getDriveConfigStatus,
   isGoogleDriveConfigured,
   parseDataUrl,
   uploadBufferToDrive,
+  updateFileMetadataInDrive,
   getFileFromDrive,
   deleteFileFromDrive,
   listFilesInDriveFolder,
@@ -53,7 +55,7 @@ router.get("/status", async (req, res) => {
   });
 });
 
-// Ambil daftar semua file/foto di folder Google Drive target
+// Ambil daftar semua file/foto di folder Google Drive target + merge metadata CRUD dari Neon DB
 router.get("/list", async (req, res) => {
   try {
     if (!isGoogleDriveConfigured()) {
@@ -63,17 +65,28 @@ router.get("/list", async (req, res) => {
       });
     }
 
-    const { folder, files } = await listFilesInDriveFolder({
-      pageSize: req.query.limit || 100,
-    });
+    const [{ folder, files }, dbMap] = await Promise.all([
+      listFilesInDriveFolder({ pageSize: req.query.limit || 100 }),
+      ActivityModel.getAllMap().catch(() => new Map()),
+    ]);
 
     const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
     const host = req.get("host") || `localhost:${process.env.PORT || 3000}`;
 
-    const enriched = files.map((file) => ({
-      ...file,
-      url: `${protocol}://${host}/api/media/${file.id}`,
-    }));
+    const enriched = files.map((file) => {
+      const dbMeta = dbMap.get(file.id);
+      return {
+        ...file,
+        workDate: dbMeta ? dbMeta.workDate || file.workDate : file.workDate,
+        workTime: dbMeta ? dbMeta.workTime || file.workTime : file.workTime,
+        location: dbMeta ? dbMeta.location || file.location : file.location,
+        duration: dbMeta ? dbMeta.duration || file.duration : file.duration,
+        description: dbMeta
+          ? dbMeta.description || file.description
+          : file.description,
+        url: `${protocol}://${host}/api/media/${file.id}`,
+      };
+    });
 
     return res.json({
       success: true,
@@ -88,7 +101,7 @@ router.get("/list", async (req, res) => {
   }
 });
 
-// Upload foto/dokumen/video (base64 dataUrl) ke Google Drive (hanya Admin)
+// Upload foto kegiatan (base64 dataUrl + tanggal, jam, lokasi, durasi, deskripsi) ke Google Drive + Neon DB (Admin)
 router.post("/upload", requireAdmin, async (req, res) => {
   try {
     if (!isGoogleDriveConfigured()) {
@@ -98,7 +111,16 @@ router.post("/upload", requireAdmin, async (req, res) => {
       });
     }
 
-    const { dataUrl, filename, folderPath, description, workDate } = req.body || {};
+    const {
+      dataUrl,
+      filename,
+      folderPath,
+      description,
+      workDate,
+      workTime,
+      location,
+      duration,
+    } = req.body || {};
     const { mimeType, ext, buffer } = parseDataUrl(dataUrl);
 
     const uploaded = await uploadBufferToDrive({
@@ -109,7 +131,21 @@ router.post("/upload", requireAdmin, async (req, res) => {
       folderPath,
       description,
       workDate,
+      workTime,
+      location,
+      duration,
     });
+
+    await ActivityModel.upsert(uploaded.fileId, {
+      filename: uploaded.filename,
+      workDate: uploaded.workDate,
+      workTime: uploaded.workTime,
+      location: uploaded.location,
+      duration: uploaded.duration,
+      description: uploaded.description,
+    }).catch((e) =>
+      console.warn("[Media Upload] Skip DB metadata save:", e.message)
+    );
 
     const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
     const host = req.get("host") || `localhost:${process.env.PORT || 3000}`;
@@ -126,6 +162,60 @@ router.post("/upload", requireAdmin, async (req, res) => {
   } catch (err) {
     return res.status(err.statusCode || 500).json({
       error: err.message || "Gagal mengunggah file ke Google Drive.",
+    });
+  }
+});
+
+// Update metadata kegiatan foto (Tanggal, Jam, Lokasi, Durasi, Deskripsi) di Drive + Neon DB (Admin)
+router.patch("/:fileId", requireAdmin, async (req, res) => {
+  try {
+    if (!isGoogleDriveConfigured()) {
+      return res.status(503).json({
+        error: "Google Drive belum dikonfigurasi di server.",
+      });
+    }
+
+    const { fileId } = req.params;
+    if (!fileId || !/^[a-zA-Z0-9_-]{10,}$/.test(fileId)) {
+      return res.status(400).json({ error: "Format fileId tidak valid." });
+    }
+
+    const { workDate, workTime, location, duration, description } =
+      req.body || {};
+
+    const updatedDrive = await updateFileMetadataInDrive(fileId, {
+      workDate,
+      workTime,
+      location,
+      duration,
+      description,
+    });
+
+    await ActivityModel.upsert(fileId, {
+      filename: updatedDrive.name,
+      workDate: updatedDrive.workDate,
+      workTime: updatedDrive.workTime,
+      location: updatedDrive.location,
+      duration: updatedDrive.duration,
+      description: updatedDrive.description,
+    }).catch((e) =>
+      console.warn("[Media Patch] Skip DB metadata save:", e.message)
+    );
+
+    const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
+    const host = req.get("host") || `localhost:${process.env.PORT || 3000}`;
+
+    return res.json({
+      success: true,
+      data: {
+        ...updatedDrive,
+        url: `${protocol}://${host}/api/media/${fileId}`,
+      },
+    });
+  } catch (err) {
+    const status = err.code === 404 || err.status === 404 ? 404 : 500;
+    return res.status(status).json({
+      error: err.message || "Gagal memperbarui data kegiatan foto.",
     });
   }
 });
@@ -177,7 +267,7 @@ router.get("/:fileId", async (req, res) => {
   }
 });
 
-// Hapus file di Google Drive (hanya Admin)
+// Hapus file di Google Drive + Neon DB (hanya Admin)
 router.delete("/:fileId", requireAdmin, async (req, res) => {
   try {
     if (!isGoogleDriveConfigured()) {
@@ -188,6 +278,7 @@ router.delete("/:fileId", requireAdmin, async (req, res) => {
 
     const { fileId } = req.params;
     const result = await deleteFileFromDrive(fileId);
+    await ActivityModel.remove(fileId).catch(() => {});
     return res.json({ success: true, data: result });
   } catch (err) {
     const status = err.code === 404 || err.status === 404 ? 404 : 500;

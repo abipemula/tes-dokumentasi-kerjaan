@@ -70,13 +70,22 @@ class UploadService {
     })
   }
 
+  async updateDriveFile(fileId, payload) {
+    return apiClient.patch(`/api/media/${fileId}`, payload, {
+      timeout: 25000,
+    })
+  }
+
   async deleteDriveFile(fileId) {
     return apiClient.delete(`/api/media/${fileId}`, {
       timeout: 20000,
     })
   }
 
-  async uploadImage(file, { folderPath, description, workDate } = {}) {
+  async uploadImage(
+    file,
+    { folderPath, description, workDate, workTime, location, duration } = {},
+  ) {
     if (!file) {
       throw new Error('Pilih file gambar terlebih dahulu.')
     }
@@ -106,6 +115,9 @@ class UploadService {
           ...(folderPath ? { folderPath } : {}),
           ...(description ? { description } : {}),
           ...(workDate ? { workDate } : {}),
+          ...(workTime ? { workTime } : {}),
+          ...(location ? { location } : {}),
+          ...(duration ? { duration } : {}),
         },
         { timeout: 60000 },
       )

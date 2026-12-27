@@ -56,3 +56,27 @@ DOKUMENTASI PERUBAHAN (CHANGELOG) - APLIKASI DOKUMENTASI KERJA
   khusus Dokumentasi Kerja tetap bersih dan hanya menginisialisasi `app_settings`.
 - Memverifikasi koneksi backend ke Neon PostgreSQL baru & Google Drive API.
 ================================================================================
+
+[2026-12-27 22:05 WIB] Form CRUD Foto Kegiatan (Tanggal, Jam, Lokasi, Durasi)
+--------------------------------------------------------------------------------
+- Database Neon (`riglog-api/src/config/db.js`, `src/models/activityModel.js`):
+  * Menambahkan tabel `work_activities` untuk menyimpan rincian kegiatan per foto
+    (`work_date`, `work_time`, `location`, `duration`, `description`).
+- Backend Media CRUD (`driveService.js`, `mediaRoutes.js`, `index.js`):
+  * `POST /api/upload` & `POST /api/media/upload` menyimpan foto + metadata
+    Tanggal, Jam, Lokasi, Durasi Pengerjaan, dan Deskripsi ke Google Drive dan
+    Neon PostgreSQL.
+  * `GET /api/media/list` menggabungkan file Google Drive dengan data CRUD dari
+    Neon PostgreSQL (diurutkan terbaru ke terlama).
+  * `PATCH /api/media/:fileId` (Admin) untuk mengedit rincian kegiatan pada foto
+    yang sudah diunggah.
+  * `DELETE /api/media/:fileId` (Admin) menghapus foto dari Google Drive dan
+    tabel `work_activities` secara bersamaan.
+- Frontend (`WarehousePage.jsx`, `CatalogPage.jsx`, `uploadService.js`):
+  * Menambahkan Form Tambah Foto Kegiatan (Tanggal, Jam, Lokasi, Durasi
+    Pengerjaan, Deskripsi, Multi-Foto) di halaman Gudang.
+  * Menambahkan tombol Edit (modal edit lengkap) & Hapus di setiap kartu foto
+    maupun lightbox pratinjau (Mode Admin).
+  * Menampilkan badge Tanggal, Jam, Lokasi, dan Durasi Pengerjaan di kartu
+    Galeri Gudang, Highlight Beranda, serta pencarian.
+================================================================================

@@ -140,6 +140,16 @@ export const ensureSubfolderPath = async (folderPath) => {
   return parentId;
 };
 
+const clipAppProp = (val, maxBytes = 90) => {
+  const str = String(val || "").trim();
+  if (!str) return "";
+  let out = str;
+  while (Buffer.byteLength(out, "utf8") > maxBytes) {
+    out = out.slice(0, -1);
+  }
+  return out;
+};
+
 export const uploadBufferToDrive = async ({
   buffer,
   filename,
@@ -148,6 +158,9 @@ export const uploadBufferToDrive = async ({
   folderPath,
   description,
   workDate,
+  workTime,
+  location,
+  duration,
 }) => {
   const drive = getDriveClient();
   const targetFolderId = await ensureSubfolderPath(folderPath);
@@ -161,13 +174,22 @@ export const uploadBufferToDrive = async ({
     typeof workDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(workDate.trim())
       ? workDate.trim()
       : new Date().toISOString().slice(0, 10);
+  const cleanWorkTime =
+    typeof workTime === "string" ? workTime.trim().slice(0, 16) : "";
+  const cleanLocation =
+    typeof location === "string" ? location.trim() : "";
+  const cleanDuration =
+    typeof duration === "string" ? duration.trim() : "";
 
   const requestBody = {
     name: finalName,
     parents: [targetFolderId],
     ...(cleanDesc ? { description: cleanDesc } : {}),
     appProperties: {
-      workDate: cleanWorkDate,
+      workDate: clipAppProp(cleanWorkDate),
+      workTime: clipAppProp(cleanWorkTime),
+      location: clipAppProp(cleanLocation),
+      duration: clipAppProp(cleanDuration),
     },
   };
 
@@ -189,8 +211,59 @@ export const uploadBufferToDrive = async ({
     size: file.size ? Number(file.size) : buffer.length,
     description: file.description || cleanDesc,
     workDate: file.appProperties?.workDate || cleanWorkDate,
+    workTime: file.appProperties?.workTime || cleanWorkTime,
+    location: cleanLocation || file.appProperties?.location || "",
+    duration: cleanDuration || file.appProperties?.duration || "",
     webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
     createdTime: file.createdTime,
+  };
+};
+
+export const updateFileMetadataInDrive = async (
+  fileId,
+  { description, workDate, workTime, location, duration } = {}
+) => {
+  const drive = getDriveClient();
+
+  const cleanDesc = typeof description === "string" ? description.trim() : "";
+  const cleanWorkDate =
+    typeof workDate === "string" ? workDate.trim() : "";
+  const cleanWorkTime =
+    typeof workTime === "string" ? workTime.trim().slice(0, 16) : "";
+  const cleanLocation =
+    typeof location === "string" ? location.trim() : "";
+  const cleanDuration =
+    typeof duration === "string" ? duration.trim() : "";
+
+  const response = await drive.files.update({
+    fileId,
+    requestBody: {
+      description: cleanDesc,
+      appProperties: {
+        workDate: clipAppProp(cleanWorkDate),
+        workTime: clipAppProp(cleanWorkTime),
+        location: clipAppProp(cleanLocation),
+        duration: clipAppProp(cleanDuration),
+      },
+    },
+    fields:
+      "id, name, mimeType, size, description, appProperties, webViewLink, createdTime, modifiedTime",
+  });
+
+  const file = response.data;
+  return {
+    id: file.id,
+    name: file.name,
+    mimeType: file.mimeType || "application/octet-stream",
+    size: file.size ? Number(file.size) : 0,
+    description: file.description || cleanDesc,
+    workDate: cleanWorkDate || file.appProperties?.workDate || "",
+    workTime: cleanWorkTime || file.appProperties?.workTime || "",
+    location: cleanLocation || file.appProperties?.location || "",
+    duration: cleanDuration || file.appProperties?.duration || "",
+    createdTime: file.createdTime,
+    modifiedTime: file.modifiedTime,
+    webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
   };
 };
 
@@ -252,6 +325,9 @@ export const listFilesInDriveFolder = async ({ pageSize = 100 } = {}) => {
       size: f.size ? Number(f.size) : 0,
       description: f.description || "",
       workDate: f.appProperties?.workDate || (f.createdTime ? f.createdTime.slice(0, 10) : ""),
+      workTime: f.appProperties?.workTime || "",
+      location: f.appProperties?.location || "",
+      duration: f.appProperties?.duration || "",
       createdTime: f.createdTime,
       modifiedTime: f.modifiedTime,
       webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,

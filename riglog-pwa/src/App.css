@@ -3551,3 +3551,80 @@
   border-color: var(--accent, #ec1c24);
   background: #fef2f2;
 }
+
+
+/* =========================================================================
+   ACTIVITY CRUD CARDS & EDIT MODAL (Tanggal, Jam, Lokasi, Durasi)
+   ========================================================================= */
+.drive-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.drive-time-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.drive-activity-meta-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.drive-activity-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: #334155;
+  min-width: 0;
+}
+
+.drive-activity-meta-item svg {
+  flex-shrink: 0;
+  color: var(--accent, #ec1c24);
+}
+
+.drive-activity-meta-item span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drive-edit-modal-box {
+  width: min(560px, 100%) !important;
+  max-height: 90vh;
+  overflow-y: auto;
+  text-align: left !important;
+}
+
+.drive-edit-preview-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--line, #e2e8f0);
+}
+
+.drive-edit-preview-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #e2e8f0;
+}

@@ -15,6 +15,7 @@ import mediaRoutes from "./routes/mediaRoutes.js";
 import { requireAdmin } from "./middleware/adminAuth.js";
 import { isPostgresConfigured, ensurePostgresReady } from "./config/db.js";
 import { isSupabaseConfigured } from "./config/supabaseClient.js";
+import { ActivityModel } from "./models/activityModel.js";
 import {
   isGoogleDriveConfigured,
   parseDataUrl,
@@ -63,7 +64,16 @@ if (!process.env.VERCEL) {
 // Prioritas: Google Drive (jika dikonfigurasi) -> fallback cloud base64 / disk lokal
 app.post("/api/upload", requireAdmin, async (req, res) => {
   try {
-    const { dataUrl, filename, folderPath, description, workDate } = req.body || {};
+    const {
+      dataUrl,
+      filename,
+      folderPath,
+      description,
+      workDate,
+      workTime,
+      location,
+      duration,
+    } = req.body || {};
     if (!dataUrl || typeof dataUrl !== "string") {
       return res.status(400).json({ error: "Field dataUrl wajib diisi." });
     }
@@ -78,7 +88,21 @@ app.post("/api/upload", requireAdmin, async (req, res) => {
         folderPath,
         description,
         workDate,
+        workTime,
+        location,
+        duration,
       });
+
+      await ActivityModel.upsert(uploaded.fileId, {
+        filename: uploaded.filename,
+        workDate: uploaded.workDate,
+        workTime: uploaded.workTime,
+        location: uploaded.location,
+        duration: uploaded.duration,
+        description: uploaded.description,
+      }).catch((e) =>
+        console.warn("[Upload] Skip DB metadata save:", e.message)
+      );
 
       const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
       const host = req.get("host") || `localhost:${process.env.PORT || 3000}`;

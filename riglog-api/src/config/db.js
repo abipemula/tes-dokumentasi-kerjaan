@@ -39,6 +39,18 @@ export async function ensurePostgresReady() {
         value jsonb NOT NULL,
         updated_at timestamptz DEFAULT now()
       );
+
+      CREATE TABLE IF NOT EXISTS work_activities (
+        file_id text PRIMARY KEY,
+        filename text DEFAULT '',
+        work_date text DEFAULT '',
+        work_time text DEFAULT '',
+        location text DEFAULT '',
+        duration text DEFAULT '',
+        description text DEFAULT '',
+        created_at timestamptz DEFAULT now(),
+        updated_at timestamptz DEFAULT now()
+      );
     `);
   })().catch((err) => {
     initPromise = null;

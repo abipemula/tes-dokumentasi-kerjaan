@@ -6,6 +6,9 @@ import {
   ArrowRight,
   Shuffle,
   Calendar,
+  Clock,
+  MapPin,
+  Timer,
   Loader,
   ExternalLink,
   X,
@@ -183,14 +186,37 @@ export default function CatalogPage({ onNavigate, isAdmin = false }) {
                   />
                 </button>
                 <div className="drive-photo-card__body">
-                  {photo.workDate && (
-                    <div className="drive-work-date-pill">
-                      <Calendar size={12} /> {formatWorkDate(photo.workDate)}
-                    </div>
-                  )}
+                  <div className="drive-card-badges">
+                    {photo.workDate && (
+                      <span className="drive-work-date-pill">
+                        <Calendar size={11} /> {formatWorkDate(photo.workDate)}
+                      </span>
+                    )}
+                    {photo.workTime && (
+                      <span className="drive-time-pill">
+                        <Clock size={11} /> {photo.workTime}
+                      </span>
+                    )}
+                  </div>
                   <div className="drive-photo-card__name" title={photo.name}>
                     {photo.description || photo.name}
                   </div>
+                  {(photo.location || photo.duration) && (
+                    <div className="drive-activity-meta-list">
+                      {photo.location && (
+                        <div className="drive-activity-meta-item" title={photo.location}>
+                          <MapPin size={12} />
+                          <span>{photo.location}</span>
+                        </div>
+                      )}
+                      {photo.duration && (
+                        <div className="drive-activity-meta-item" title={photo.duration}>
+                          <Timer size={12} />
+                          <span>Durasi: {photo.duration}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {photo.description && (
                     <div className="drive-photo-card__subname" title={photo.name}>
                       {photo.name}
@@ -223,9 +249,14 @@ export default function CatalogPage({ onNavigate, isAdmin = false }) {
                 </strong>
                 <span className="drive-lightbox-sub">
                   {previewPhoto.workDate
-                    ? `Tanggal Pengerjaan: ${formatWorkDate(previewPhoto.workDate)} · `
+                    ? `Tanggal: ${formatWorkDate(previewPhoto.workDate)}`
                     : ''}
-                  {previewPhoto.name}
+                  {previewPhoto.workTime ? ` · Jam: ${previewPhoto.workTime}` : ''}
+                  {previewPhoto.location ? ` · Lokasi: ${previewPhoto.location}` : ''}
+                  {previewPhoto.duration ? ` · Durasi: ${previewPhoto.duration}` : ''}
+                  {!previewPhoto.workTime && !previewPhoto.location && !previewPhoto.duration
+                    ? ` · ${previewPhoto.name}`
+                    : ''}
                 </span>
               </div>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
