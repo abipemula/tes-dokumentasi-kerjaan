@@ -344,11 +344,16 @@ function App() {
     setSubmittingForm(true)
     let successCount = 0
     let failCount = 0
+    // Satu groupId bersama agar semua foto yang dipilih sekaligus menjadi 1 kartu carousel
+    const groupId = `grp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
 
     for (let i = 0; i < selectedFiles.length; i++) {
       setUploadProgress(`Mengunggah ${i + 1} / ${selectedFiles.length} foto…`)
       try {
-        const res = await uploadService.uploadImage(selectedFiles[i], payload)
+        const res = await uploadService.uploadImage(selectedFiles[i], {
+          ...payload,
+          groupId,
+        })
         if (res?.success && !res?.offline) {
           successCount++
         } else {
@@ -365,7 +370,7 @@ function App() {
     if (successCount > 0) {
       setFormModal((f) => ({ ...f, open: false }))
       showNotice(
-        `${successCount} foto kegiatan berhasil disimpan${failCount > 0 ? ` (${failCount} gagal)` : ''}.`,
+        `${successCount} foto kegiatan berhasil disimpan dalam 1 dokumentasi${failCount > 0 ? ` (${failCount} gagal)` : ''}.`,
         'success',
       )
       fetchActivities()
@@ -374,54 +379,113 @@ function App() {
     }
   }
 
-  const handleEditActivity = async (fileId, payload) => {
-    if (!isAdmin || !fileId) return
+  const handleEditActivity = async (targetItem, payload, extraFiles = []) => {
+    if (!isAdmin || !targetItem?.id) return
+    const existingPhotos = Array.isArray(targetItem.photos)
+      ? targetItem.photos
+      : [{ id: targetItem.id }]
+    const photoIds = existingPhotos.map((p) => p.id)
+    const resolvedGroupId =
+      targetItem.groupId ||
+      (extraFiles.length > 0 || photoIds.length > 1
+        ? `grp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+        : '')
+
     try {
       setSubmittingForm(true)
-      const res = await uploadService.updateDriveFile(fileId, payload)
-      if (res?.success && res?.data) {
-        setActivities((prev) =>
-          prev.map((item) =>
-            item.id === fileId
-              ? {
-                  ...item,
-                  workDate: res.data.workDate,
-                  workTime: res.data.workTime,
-                  location: res.data.location,
-                  duration: res.data.duration,
-                  description: res.data.description,
-                  status: res.data.status,
-                }
-              : item,
-          ),
-        )
+      setUploadProgress('Menyimpan perubahan…')
+      const res = await uploadService.updateDriveFile(targetItem.id, {
+        ...payload,
+        ...(resolvedGroupId ? { groupId: resolvedGroupId } : {}),
+        photoIds,
+      })
+
+      let addedCount = 0
+      if (Array.isArray(extraFiles) && extraFiles.length > 0) {
+        for (let i = 0; i < extraFiles.length; i++) {
+          setUploadProgress(
+            `Menambahkan foto ${i + 1} / ${extraFiles.length} ke carousel…`,
+          )
+          try {
+            const up = await uploadService.uploadImage(extraFiles[i], {
+              ...payload,
+              groupId: resolvedGroupId,
+            })
+            if (up?.success && !up?.offline) addedCount++
+          } catch {
+            // lanjut foto berikutnya
+          }
+        }
+      }
+
+      if (res?.success) {
         setFormModal((f) => ({ ...f, open: false }))
-        showNotice('Data kegiatan berhasil diperbarui!', 'success')
+        if (addedCount > 0) {
+          showNotice(
+            `Data kegiatan diperbarui & ${addedCount} foto baru ditambahkan ke carousel!`,
+            'success',
+          )
+          fetchActivities()
+        } else {
+          setActivities((prev) =>
+            prev.map((item) =>
+              item.id === targetItem.id
+                ? {
+                    ...item,
+                    workDate: res.data.workDate,
+                    endDate: res.data.endDate,
+                    workTime: res.data.workTime,
+                    location: res.data.location,
+                    duration: res.data.duration,
+                    equipmentCategory: res.data.equipmentCategory,
+                    groupId: resolvedGroupId || item.groupId,
+                    description: res.data.description,
+                    status: res.data.status,
+                  }
+                : item,
+            ),
+          )
+          showNotice('Data kegiatan berhasil diperbarui!', 'success')
+        }
       }
     } catch (err) {
       showNotice(err.message || 'Gagal memperbarui data kegiatan.', 'error')
     } finally {
       setSubmittingForm(false)
+      setUploadProgress('')
     }
   }
 
   const handleToggleStatus = async (item) => {
     if (!isAdmin || !item) return
     const nextStatus = item.status === 'ongoing' ? 'completed' : 'ongoing'
+    const photoIds = Array.isArray(item.photos)
+      ? item.photos.map((p) => p.id)
+      : [item.id]
     try {
       setTogglingStatus(true)
       const res = await uploadService.updateDriveFile(item.id, {
         workDate: item.workDate || '',
-        workTime: item.workTime || '',
+        endDate: item.endDate || item.workDate || '',
+        workTime: nextStatus === 'ongoing' ? item.workTime || '' : '',
         location: item.location || '',
         duration: item.duration || '',
+        equipmentCategory: item.equipmentCategory || '',
+        groupId: item.groupId || '',
+        photoIds,
         description: item.description || '',
         status: nextStatus,
       })
       if (res?.success && res?.data) {
         setActivities((prev) =>
           prev.map((it) =>
-            it.id === item.id ? { ...it, status: res.data.status } : it,
+            it.id === item.id
+              ? {
+                  ...it,
+                  status: res.data.status,
+                  workTime: res.data.workTime,
+                }
+              : it,
           ),
         )
         showNotice(
@@ -440,17 +504,20 @@ function App() {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget || !isAdmin) return
+    const extraIds = Array.isArray(deleteTarget.photos)
+      ? deleteTarget.photos.map((p) => p.id).filter((id) => id !== deleteTarget.id)
+      : []
     try {
       setDeleting(true)
-      await uploadService.deleteDriveFile(deleteTarget.id)
+      await uploadService.deleteDriveFile(deleteTarget.id, extraIds)
       setActivities((prev) => prev.filter((f) => f.id !== deleteTarget.id))
       if (detailItemId === deleteTarget.id) {
         handleCloseDetail()
       }
-      showNotice(`Foto "${deleteTarget.name}" berhasil dihapus.`, 'success')
+      showNotice('Dokumentasi kegiatan berhasil dihapus.', 'success')
       setDeleteTarget(null)
     } catch (err) {
-      showNotice(err.message || 'Gagal menghapus foto.', 'error')
+      showNotice(err.message || 'Gagal menghapus dokumentasi.', 'error')
     } finally {
       setDeleting(false)
     }

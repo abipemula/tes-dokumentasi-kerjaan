@@ -76,15 +76,30 @@ class UploadService {
     })
   }
 
-  async deleteDriveFile(fileId) {
-    return apiClient.delete(`/api/media/${fileId}`, {
-      timeout: 20000,
+  async deleteDriveFile(fileId, extraIds = []) {
+    const query =
+      Array.isArray(extraIds) && extraIds.length > 0
+        ? `?ids=${encodeURIComponent(extraIds.join(','))}`
+        : ''
+    return apiClient.delete(`/api/media/${fileId}${query}`, {
+      timeout: 25000,
     })
   }
 
   async uploadImage(
     file,
-    { folderPath, description, workDate, workTime, location, duration, status } = {},
+    {
+      folderPath,
+      description,
+      workDate,
+      endDate,
+      workTime,
+      location,
+      duration,
+      equipmentCategory,
+      groupId,
+      status,
+    } = {},
   ) {
     if (!file) {
       throw new Error('Pilih file gambar terlebih dahulu.')
@@ -115,9 +130,12 @@ class UploadService {
           ...(folderPath ? { folderPath } : {}),
           ...(description ? { description } : {}),
           ...(workDate ? { workDate } : {}),
+          ...(endDate ? { endDate } : {}),
           ...(workTime ? { workTime } : {}),
           ...(location ? { location } : {}),
           ...(duration ? { duration } : {}),
+          ...(equipmentCategory ? { equipmentCategory } : {}),
+          ...(groupId ? { groupId } : {}),
           ...(status ? { status } : {}),
         },
         { timeout: 60000 },

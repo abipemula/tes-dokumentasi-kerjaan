@@ -165,9 +165,12 @@ export const uploadBufferToDrive = async ({
   folderPath,
   description,
   workDate,
+  endDate,
   workTime,
   location,
   duration,
+  equipmentCategory,
+  groupId,
   status,
 }) => {
   const drive = getDriveClient();
@@ -182,12 +185,20 @@ export const uploadBufferToDrive = async ({
     typeof workDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(workDate.trim())
       ? workDate.trim()
       : new Date().toISOString().slice(0, 10);
+  const cleanEndDate =
+    typeof endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(endDate.trim())
+      ? endDate.trim()
+      : "";
   const cleanWorkTime =
     typeof workTime === "string" ? workTime.trim().slice(0, 16) : "";
   const cleanLocation =
     typeof location === "string" ? location.trim() : "";
   const cleanDuration =
     typeof duration === "string" ? duration.trim() : "";
+  const cleanEquipment =
+    typeof equipmentCategory === "string" ? equipmentCategory.trim() : "";
+  const cleanGroupId =
+    typeof groupId === "string" ? groupId.trim().slice(0, 64) : "";
   const cleanStatus = normalizeActivityStatus(status);
 
   const requestBody = {
@@ -196,9 +207,12 @@ export const uploadBufferToDrive = async ({
     ...(cleanDesc ? { description: cleanDesc } : {}),
     appProperties: {
       workDate: clipAppProp(cleanWorkDate),
+      endDate: clipAppProp(cleanEndDate),
       workTime: clipAppProp(cleanWorkTime),
       location: clipAppProp(cleanLocation),
       duration: clipAppProp(cleanDuration),
+      equipmentCategory: clipAppProp(cleanEquipment),
+      groupId: clipAppProp(cleanGroupId),
       status: cleanStatus,
     },
   };
@@ -221,9 +235,13 @@ export const uploadBufferToDrive = async ({
     size: file.size ? Number(file.size) : buffer.length,
     description: file.description || cleanDesc,
     workDate: file.appProperties?.workDate || cleanWorkDate,
+    endDate: cleanEndDate || file.appProperties?.endDate || "",
     workTime: file.appProperties?.workTime || cleanWorkTime,
     location: cleanLocation || file.appProperties?.location || "",
     duration: cleanDuration || file.appProperties?.duration || "",
+    equipmentCategory:
+      cleanEquipment || file.appProperties?.equipmentCategory || "",
+    groupId: cleanGroupId || file.appProperties?.groupId || "",
     status: normalizeActivityStatus(file.appProperties?.status || cleanStatus),
     webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
     createdTime: file.createdTime,
@@ -232,32 +250,53 @@ export const uploadBufferToDrive = async ({
 
 export const updateFileMetadataInDrive = async (
   fileId,
-  { description, workDate, workTime, location, duration, status } = {}
+  {
+    description,
+    workDate,
+    endDate,
+    workTime,
+    location,
+    duration,
+    equipmentCategory,
+    groupId,
+    status,
+  } = {}
 ) => {
   const drive = getDriveClient();
 
   const cleanDesc = typeof description === "string" ? description.trim() : "";
   const cleanWorkDate =
     typeof workDate === "string" ? workDate.trim() : "";
+  const cleanEndDate =
+    typeof endDate === "string" ? endDate.trim() : "";
   const cleanWorkTime =
     typeof workTime === "string" ? workTime.trim().slice(0, 16) : "";
   const cleanLocation =
     typeof location === "string" ? location.trim() : "";
   const cleanDuration =
     typeof duration === "string" ? duration.trim() : "";
+  const cleanEquipment =
+    typeof equipmentCategory === "string" ? equipmentCategory.trim() : "";
   const cleanStatus = normalizeActivityStatus(status);
+
+  const appProperties = {
+    workDate: clipAppProp(cleanWorkDate),
+    endDate: clipAppProp(cleanEndDate),
+    workTime: clipAppProp(cleanWorkTime),
+    location: clipAppProp(cleanLocation),
+    duration: clipAppProp(cleanDuration),
+    equipmentCategory: clipAppProp(cleanEquipment),
+    status: cleanStatus,
+  };
+  if (typeof groupId === "string" && groupId.trim()) {
+    appProperties.groupId = clipAppProp(groupId.trim());
+  }
 
   const response = await drive.files.update({
     fileId,
     requestBody: {
       description: cleanDesc,
-      appProperties: {
-        workDate: clipAppProp(cleanWorkDate),
-        workTime: clipAppProp(cleanWorkTime),
-        location: clipAppProp(cleanLocation),
-        duration: clipAppProp(cleanDuration),
-        status: cleanStatus,
-      },
+      appProperties,
     },
     fields:
       "id, name, mimeType, size, description, appProperties, webViewLink, createdTime, modifiedTime",
@@ -271,9 +310,13 @@ export const updateFileMetadataInDrive = async (
     size: file.size ? Number(file.size) : 0,
     description: file.description || cleanDesc,
     workDate: cleanWorkDate || file.appProperties?.workDate || "",
+    endDate: cleanEndDate || file.appProperties?.endDate || "",
     workTime: cleanWorkTime || file.appProperties?.workTime || "",
     location: cleanLocation || file.appProperties?.location || "",
     duration: cleanDuration || file.appProperties?.duration || "",
+    equipmentCategory:
+      cleanEquipment || file.appProperties?.equipmentCategory || "",
+    groupId: file.appProperties?.groupId || groupId || "",
     status: normalizeActivityStatus(cleanStatus || file.appProperties?.status),
     createdTime: file.createdTime,
     modifiedTime: file.modifiedTime,
@@ -339,9 +382,12 @@ export const listFilesInDriveFolder = async ({ pageSize = 100 } = {}) => {
       size: f.size ? Number(f.size) : 0,
       description: f.description || "",
       workDate: f.appProperties?.workDate || (f.createdTime ? f.createdTime.slice(0, 10) : ""),
+      endDate: f.appProperties?.endDate || "",
       workTime: f.appProperties?.workTime || "",
       location: f.appProperties?.location || "",
       duration: f.appProperties?.duration || "",
+      equipmentCategory: f.appProperties?.equipmentCategory || "",
+      groupId: f.appProperties?.groupId || "",
       status: normalizeActivityStatus(f.appProperties?.status),
       createdTime: f.createdTime,
       modifiedTime: f.modifiedTime,

@@ -8,30 +8,21 @@ import {
   FileText,
   CheckCircle2,
   Hourglass,
+  Camera,
+  Wrench,
 } from 'lucide-react'
+import {
+  formatWorkDate,
+  formatDateRangeLabel,
+  formatFileSize,
+} from '../../utils/activityHelpers'
 
-export const formatWorkDate = (dateStr) => {
-  if (!dateStr) return '-'
-  const parsed = new Date(`${dateStr}T00:00:00`)
-  if (Number.isNaN(parsed.getTime())) return dateStr
-  return new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsed)
-}
-
-export const formatFileSize = (bytes) => {
-  const n = Number(bytes || 0)
-  if (!n) return '-'
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-  return `${(n / (1024 * 1024)).toFixed(2)} MB`
-}
+export { formatWorkDate, formatDateRangeLabel, formatFileSize }
 
 /**
  * ActivityCard — Kartu dokumentasi ringan bergaya katalog olshop.
- * Klik kartu membuka pop-up detail pengerjaan yang bisa di-scroll (bukan foto polos).
+ * Menampilkan badge status, badge jumlah foto (multi-foto carousel), kategori alat,
+ * rentang tanggal kalender, perkiraan jam mulai (khusus berlangsung), lokasi, dan durasi.
  */
 export default function ActivityCard({
   item,
@@ -42,6 +33,7 @@ export default function ActivityCard({
 }) {
   const isImage = (item.mimeType || '').startsWith('image/')
   const isOngoing = item.status === 'ongoing'
+  const photoCount = Array.isArray(item.photos) ? item.photos.length : item.photoCount || 1
 
   return (
     <article
@@ -88,28 +80,46 @@ export default function ActivityCard({
             </>
           )}
         </span>
+
+        {photoCount > 1 && (
+          <span className="olshop-photo-count-tag">
+            <Camera size={11} /> {photoCount} Foto
+          </span>
+        )}
       </div>
 
       <div className="drive-photo-card__body">
         <div className="drive-card-badges">
-          {item.workDate && (
-            <span className="drive-work-date-pill">
-              <Calendar size={11} /> {formatWorkDate(item.workDate)}
+          {item.equipmentCategory && (
+            <span className="olshop-cat-pill">
+              <Wrench size={10} /> {item.equipmentCategory}
             </span>
           )}
-          {item.workTime && (
-            <span className="drive-time-pill">
-              <Clock size={11} /> {item.workTime}
+          {item.workDate && (
+            <span className="drive-work-date-pill">
+              <Calendar size={11} />{' '}
+              {formatDateRangeLabel(item.workDate, item.endDate)}
+            </span>
+          )}
+          {isOngoing && item.workTime && (
+            <span className="drive-time-pill" title="Perkiraan mulai">
+              <Clock size={11} /> Mulai ~{item.workTime}
             </span>
           )}
         </div>
 
-        <h3 className="olshop-doc-card__title" title={item.description || item.name}>
-          {item.description || item.name}
+        <h3
+          className="olshop-doc-card__title"
+          title={item.description || item.name}
+        >
+          {item.description || 'Dokumentasi Pengerjaan'}
         </h3>
 
         <div className="drive-activity-meta-list">
-          <div className="drive-activity-meta-item" title={item.location || 'Lokasi belum diisi'}>
+          <div
+            className="drive-activity-meta-item"
+            title={item.location || 'Lokasi belum diisi'}
+          >
             <MapPin size={12} />
             <span>{item.location || 'Lokasi belum diisi'}</span>
           </div>
@@ -133,7 +143,7 @@ export default function ActivityCard({
                 className="icon-btn"
                 onClick={() => onEdit && onEdit(item)}
                 title="Edit kegiatan"
-                aria-label={`Edit ${item.name}`}
+                aria-label={`Edit ${item.description || item.name}`}
               >
                 <Pencil size={14} />
               </button>
@@ -142,7 +152,7 @@ export default function ActivityCard({
                 className="icon-btn"
                 onClick={() => onDelete && onDelete(item)}
                 title="Hapus kegiatan"
-                aria-label={`Hapus ${item.name}`}
+                aria-label={`Hapus ${item.description || item.name}`}
                 style={{ color: 'var(--accent)' }}
               >
                 <Trash2 size={14} />

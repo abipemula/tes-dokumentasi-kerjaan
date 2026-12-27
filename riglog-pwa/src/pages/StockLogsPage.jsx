@@ -1,17 +1,15 @@
-import { useState, useMemo } from 'react'
-import {
-  Hourglass,
-  Plus,
-  RefreshCw,
-  Search,
-  Loader,
-} from 'lucide-react'
+import { useState, useMemo, useEffect } from 'react'
+import { Hourglass, Plus, RefreshCw, Loader } from 'lucide-react'
 import ActivityCard from '../components/activity/ActivityCard'
+import ActivityFilterBar from '../components/activity/ActivityFilterBar'
+import { extractMonthOptions, getMonthKey } from '../utils/activityHelpers'
+
+const PAGE_SIZE = 12
 
 /**
- * StockLogsPage (diganti menjadi Pengerjaan Berlangsung):
- * Menampilkan daftar pekerjaan dengan status 'ongoing' (sedang berlangsung).
- * Mode Admin dapat menambah, mengedit, menandai selesai (di pop-up detail), atau menghapus.
+ * StockLogsPage (Pengerjaan Berlangsung):
+ * Menampilkan daftar pekerjaan status 'ongoing' lengkap dengan filter alat, filter bulan,
+ * pagination ringan, dan CRUD Mode Admin.
  */
 export default function StockLogsPage({
   items = [],
@@ -24,6 +22,9 @@ export default function StockLogsPage({
   onDeleteItem,
 }) {
   const [search, setSearch] = useState('')
+  const [activeCategory, setActiveCategory] = useState('All')
+  const [activeMonth, setActiveMonth] = useState('All')
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   const ongoingItems = useMemo(
     () =>
@@ -33,19 +34,44 @@ export default function StockLogsPage({
     [items],
   )
 
+  const monthOptions = useMemo(
+    () => extractMonthOptions(ongoingItems),
+    [ongoingItems],
+  )
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [search, activeCategory, activeMonth])
+
   const filteredItems = useMemo(() => {
-    if (!search.trim()) return ongoingItems
-    const q = search.toLowerCase()
-    return ongoingItems.filter(
-      (f) =>
-        (f.name || '').toLowerCase().includes(q) ||
-        (f.description || '').toLowerCase().includes(q) ||
-        (f.location || '').toLowerCase().includes(q) ||
-        (f.duration || '').toLowerCase().includes(q) ||
-        (f.workDate || '').toLowerCase().includes(q) ||
-        (f.workTime || '').toLowerCase().includes(q),
-    )
-  }, [ongoingItems, search])
+    return ongoingItems.filter((f) => {
+      if (
+        activeCategory !== 'All' &&
+        (f.equipmentCategory || 'Lainnya').toLowerCase() !==
+          activeCategory.toLowerCase()
+      ) {
+        return false
+      }
+      if (activeMonth !== 'All' && getMonthKey(f.workDate) !== activeMonth) {
+        return false
+      }
+      if (search.trim()) {
+        const q = search.toLowerCase()
+        return (
+          (f.name || '').toLowerCase().includes(q) ||
+          (f.description || '').toLowerCase().includes(q) ||
+          (f.location || '').toLowerCase().includes(q) ||
+          (f.duration || '').toLowerCase().includes(q) ||
+          (f.equipmentCategory || '').toLowerCase().includes(q) ||
+          (f.workDate || '').toLowerCase().includes(q)
+        )
+      }
+      return true
+    })
+  }, [ongoingItems, activeCategory, activeMonth, search])
+
+  const visibleItems = filteredItems.slice(0, visibleCount)
+  const hasMore = filteredItems.length > visibleCount
 
   return (
     <div className="logs-page">
@@ -88,19 +114,18 @@ export default function StockLogsPage({
         </div>
       </section>
 
-      <div className="adv-filter" style={{ marginTop: '20px' }}>
-        <div className="adv-filter__search">
-          <Search size={16} className="adv-filter__icon" />
-          <input
-            id="ongoing-search"
-            name="search"
-            type="search"
-            placeholder="Cari pekerjaan berlangsung (lokasi, deskripsi, durasi, tanggal)…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="adv-filter__input"
-          />
-        </div>
+      <div style={{ marginTop: '20px' }}>
+        <ActivityFilterBar
+          inputId="ongoing-search"
+          placeholder="Cari pekerjaan berlangsung (lokasi, deskripsi, alat, durasi)…"
+          search={search}
+          onSearch={setSearch}
+          activeCategory={activeCategory}
+          onCategory={setActiveCategory}
+          monthOptions={monthOptions}
+          activeMonth={activeMonth}
+          onMonth={setActiveMonth}
+        />
       </div>
 
       <section style={{ marginTop: '18px' }}>
@@ -122,7 +147,7 @@ export default function StockLogsPage({
           <div className="state-box">
             <Hourglass size={36} stroke="var(--steel)" />
             <h3>
-              {search
+              {search || activeCategory !== 'All' || activeMonth !== 'All'
                 ? 'Tidak ada pengerjaan berlangsung yang cocok'
                 : 'Belum ada pengerjaan berlangsung'}
             </h3>
@@ -134,19 +159,33 @@ export default function StockLogsPage({
           </div>
         )}
 
-        {filteredItems.length > 0 && (
-          <div className="drive-gallery-grid">
-            {filteredItems.map((item) => (
-              <ActivityCard
-                key={item.id}
-                item={item}
-                isAdmin={isAdmin}
-                onSelect={onSelectItem}
-                onEdit={onEditItem}
-                onDelete={onDeleteItem}
-              />
-            ))}
-          </div>
+        {visibleItems.length > 0 && (
+          <>
+            <div className="drive-gallery-grid">
+              {visibleItems.map((item) => (
+                <ActivityCard
+                  key={item.id}
+                  item={item}
+                  isAdmin={isAdmin}
+                  onSelect={onSelectItem}
+                  onEdit={onEditItem}
+                  onDelete={onDeleteItem}
+                />
+              ))}
+            </div>
+
+            {hasMore && (
+              <div className="olshop-load-more-wrap">
+                <button
+                  type="button"
+                  className="btn btn--outline"
+                  onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                >
+                  Muat Lebih Banyak ({filteredItems.length - visibleCount} tersisa)
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

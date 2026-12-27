@@ -55,7 +55,7 @@ router.get("/status", async (req, res) => {
   });
 });
 
-// Ambil daftar semua file/foto di folder Google Drive target + merge metadata CRUD dari Neon DB
+// Ambil daftar semua dokumentasi (menggabungkan multi-foto dengan groupId sama menjadi 1 kartu carousel)
 router.get("/list", async (req, res) => {
   try {
     if (!isGoogleDriveConfigured()) {
@@ -66,21 +66,26 @@ router.get("/list", async (req, res) => {
     }
 
     const [{ folder, files }, dbMap] = await Promise.all([
-      listFilesInDriveFolder({ pageSize: req.query.limit || 100 }),
+      listFilesInDriveFolder({ pageSize: req.query.limit || 200 }),
       ActivityModel.getAllMap().catch(() => new Map()),
     ]);
 
     const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
     const host = req.get("host") || `localhost:${process.env.PORT || 3000}`;
 
-    const enriched = files.map((file) => {
+    const enrichedFiles = files.map((file) => {
       const dbMeta = dbMap.get(file.id);
       return {
         ...file,
         workDate: dbMeta ? dbMeta.workDate || file.workDate : file.workDate,
+        endDate: dbMeta ? dbMeta.endDate || file.endDate : file.endDate || "",
         workTime: dbMeta ? dbMeta.workTime || file.workTime : file.workTime,
         location: dbMeta ? dbMeta.location || file.location : file.location,
         duration: dbMeta ? dbMeta.duration || file.duration : file.duration,
+        equipmentCategory: dbMeta
+          ? dbMeta.equipmentCategory || file.equipmentCategory
+          : file.equipmentCategory || "",
+        groupId: dbMeta ? dbMeta.groupId || file.groupId : file.groupId || "",
         description: dbMeta
           ? dbMeta.description || file.description
           : file.description,
@@ -89,11 +94,66 @@ router.get("/list", async (req, res) => {
       };
     });
 
+    // Kelompokkan multi-foto yang memiliki groupId sama ke dalam 1 item kegiatan (carousel)
+    const groupedMap = new Map();
+    for (const file of enrichedFiles) {
+      const key = file.groupId ? `grp:${file.groupId}` : `file:${file.id}`;
+      const photoEntry = {
+        id: file.id,
+        name: file.name,
+        url: file.url,
+        mimeType: file.mimeType,
+        size: file.size,
+        webViewLink: file.webViewLink,
+        createdTime: file.createdTime,
+      };
+
+      if (!groupedMap.has(key)) {
+        groupedMap.set(key, {
+          ...file,
+          photos: [photoEntry],
+        });
+      } else {
+        const existing = groupedMap.get(key);
+        existing.photos.push(photoEntry);
+        // Pastikan metadata paling lengkap tetap dipakai
+        if (!existing.description && file.description) existing.description = file.description;
+        if (!existing.location && file.location) existing.location = file.location;
+        if (!existing.duration && file.duration) existing.duration = file.duration;
+        if (!existing.endDate && file.endDate) existing.endDate = file.endDate;
+        if (!existing.equipmentCategory && file.equipmentCategory) {
+          existing.equipmentCategory = file.equipmentCategory;
+        }
+      }
+    }
+
+    const activities = Array.from(groupedMap.values())
+      .map((item) => {
+        // Urutkan foto di dalam carousel dari foto pertama yang diunggah -> terakhir
+        const orderedPhotos = [...item.photos].sort(
+          (a, b) => new Date(a.createdTime || 0) - new Date(b.createdTime || 0)
+        );
+        const cover = orderedPhotos[0];
+        return {
+          ...item,
+          id: cover.id,
+          name: cover.name,
+          url: cover.url,
+          mimeType: cover.mimeType,
+          size: cover.size,
+          webViewLink: cover.webViewLink,
+          photos: orderedPhotos,
+          photoCount: orderedPhotos.length,
+        };
+      })
+      .sort((a, b) => new Date(b.createdTime || 0) - new Date(a.createdTime || 0));
+
     return res.json({
       success: true,
       folder,
-      count: enriched.length,
-      data: enriched,
+      count: activities.length,
+      totalFiles: enrichedFiles.length,
+      data: activities,
     });
   } catch (err) {
     return res.status(err.statusCode || 500).json({
@@ -102,7 +162,7 @@ router.get("/list", async (req, res) => {
   }
 });
 
-// Upload foto kegiatan (base64 dataUrl + tanggal, jam, lokasi, durasi, deskripsi) ke Google Drive + Neon DB (Admin)
+// Upload foto kegiatan ke Google Drive + Neon DB (Admin)
 router.post("/upload", requireAdmin, async (req, res) => {
   try {
     if (!isGoogleDriveConfigured()) {
@@ -118,9 +178,12 @@ router.post("/upload", requireAdmin, async (req, res) => {
       folderPath,
       description,
       workDate,
+      endDate,
       workTime,
       location,
       duration,
+      equipmentCategory,
+      groupId,
       status,
     } = req.body || {};
     const { mimeType, ext, buffer } = parseDataUrl(dataUrl);
@@ -133,18 +196,24 @@ router.post("/upload", requireAdmin, async (req, res) => {
       folderPath,
       description,
       workDate,
+      endDate,
       workTime,
       location,
       duration,
+      equipmentCategory,
+      groupId,
       status,
     });
 
     await ActivityModel.upsert(uploaded.fileId, {
       filename: uploaded.filename,
       workDate: uploaded.workDate,
+      endDate: uploaded.endDate,
       workTime: uploaded.workTime,
       location: uploaded.location,
       duration: uploaded.duration,
+      equipmentCategory: uploaded.equipmentCategory,
+      groupId: uploaded.groupId,
       description: uploaded.description,
       status: uploaded.status,
     }).catch((e) =>
@@ -170,7 +239,7 @@ router.post("/upload", requireAdmin, async (req, res) => {
   }
 });
 
-// Update metadata kegiatan foto (Tanggal, Jam, Lokasi, Durasi, Deskripsi) di Drive + Neon DB (Admin)
+// Update metadata kegiatan (support update sekaligus untuk seluruh foto dalam 1 groupId!)
 router.patch("/:fileId", requireAdmin, async (req, res) => {
   try {
     if (!isGoogleDriveConfigured()) {
@@ -184,37 +253,70 @@ router.patch("/:fileId", requireAdmin, async (req, res) => {
       return res.status(400).json({ error: "Format fileId tidak valid." });
     }
 
-    const { workDate, workTime, location, duration, description, status } =
-      req.body || {};
-
-    const updatedDrive = await updateFileMetadataInDrive(fileId, {
+    const {
       workDate,
+      endDate,
       workTime,
       location,
       duration,
+      equipmentCategory,
+      groupId,
+      photoIds,
       description,
       status,
-    });
+    } = req.body || {};
 
-    await ActivityModel.upsert(fileId, {
-      filename: updatedDrive.name,
-      workDate: updatedDrive.workDate,
-      workTime: updatedDrive.workTime,
-      location: updatedDrive.location,
-      duration: updatedDrive.duration,
-      description: updatedDrive.description,
-      status: updatedDrive.status,
-    }).catch((e) =>
-      console.warn("[Media Patch] Skip DB metadata save:", e.message)
+    const targetIds = Array.from(
+      new Set(
+        Array.isArray(photoIds) && photoIds.length > 0
+          ? photoIds.filter((id) => /^[a-zA-Z0-9_-]{10,}$/.test(String(id)))
+          : [fileId]
+      )
+    );
+    if (!targetIds.includes(fileId)) targetIds.unshift(fileId);
+
+    const updatedResults = await Promise.all(
+      targetIds.map(async (id) => {
+        const updatedDrive = await updateFileMetadataInDrive(id, {
+          workDate,
+          endDate,
+          workTime,
+          location,
+          duration,
+          equipmentCategory,
+          groupId,
+          description,
+          status,
+        });
+
+        await ActivityModel.upsert(id, {
+          filename: updatedDrive.name,
+          workDate: updatedDrive.workDate,
+          endDate: updatedDrive.endDate,
+          workTime: updatedDrive.workTime,
+          location: updatedDrive.location,
+          duration: updatedDrive.duration,
+          equipmentCategory: updatedDrive.equipmentCategory,
+          groupId: updatedDrive.groupId || groupId || "",
+          description: updatedDrive.description,
+          status: updatedDrive.status,
+        }).catch((e) =>
+          console.warn("[Media Patch] Skip DB metadata save:", e.message)
+        );
+
+        return updatedDrive;
+      })
     );
 
+    const primary = updatedResults[0];
     const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
     const host = req.get("host") || `localhost:${process.env.PORT || 3000}`;
 
     return res.json({
       success: true,
+      updatedCount: updatedResults.length,
       data: {
-        ...updatedDrive,
+        ...primary,
         url: `${protocol}://${host}/api/media/${fileId}`,
       },
     });
@@ -250,7 +352,6 @@ router.get("/:fileId", async (req, res) => {
       "Content-Disposition",
       `inline; filename="${encodeURIComponent(metadata.name || fileId)}"`
     );
-    // Override header no-store dari /api agar gambar di-cache browser/HP
     res.setHeader("Cache-Control", "public, max-age=86400, immutable");
     res.removeHeader("Pragma");
     res.removeHeader("Expires");
@@ -273,7 +374,7 @@ router.get("/:fileId", async (req, res) => {
   }
 });
 
-// Hapus file di Google Drive + Neon DB (hanya Admin)
+// Hapus 1 file atau seluruh foto dalam 1 grup kegiatan di Google Drive + Neon DB (Admin)
 router.delete("/:fileId", requireAdmin, async (req, res) => {
   try {
     if (!isGoogleDriveConfigured()) {
@@ -283,9 +384,30 @@ router.delete("/:fileId", requireAdmin, async (req, res) => {
     }
 
     const { fileId } = req.params;
-    const result = await deleteFileFromDrive(fileId);
-    await ActivityModel.remove(fileId).catch(() => {});
-    return res.json({ success: true, data: result });
+    const extraIds = typeof req.query.ids === "string"
+      ? req.query.ids
+          .split(",")
+          .map((s) => s.trim())
+          .filter((id) => /^[a-zA-Z0-9_-]{10,}$/.test(id))
+      : [];
+
+    const idsToDelete = Array.from(new Set([fileId, ...extraIds]));
+
+    await Promise.all(
+      idsToDelete.map(async (id) => {
+        try {
+          await deleteFileFromDrive(id);
+        } catch (err) {
+          if (err.code !== 404 && err.status !== 404) throw err;
+        }
+        await ActivityModel.remove(id).catch(() => {});
+      })
+    );
+
+    return res.json({
+      success: true,
+      data: { deleted: true, fileIds: idsToDelete },
+    });
   } catch (err) {
     const status = err.code === 404 || err.status === 404 ? 404 : 500;
     return res.status(status).json({

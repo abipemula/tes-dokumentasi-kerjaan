@@ -7,11 +7,14 @@ import {
   Loader,
   Plus,
   RefreshCw,
-  Search,
   CheckCircle2,
   ArrowRight,
 } from 'lucide-react'
 import ActivityCard from '../components/activity/ActivityCard'
+import ActivityFilterBar from '../components/activity/ActivityFilterBar'
+import { extractMonthOptions, getMonthKey } from '../utils/activityHelpers'
+
+const PAGE_SIZE = 12
 
 const pickRandomPhotos = (list, count = 3) => {
   const copy = [...list]
@@ -25,8 +28,8 @@ const pickRandomPhotos = (list, count = 3) => {
 /**
  * CatalogPage (Beranda — Tab Paling Kiri):
  * Menampilkan dokumentasi pengerjaan yang SUDAH SELESAI bergaya katalog olshop ringan,
- * lengkap dengan Highlight Acak 3 Foto dan CRUD langsung saat Mode Admin aktif.
- * Mode user hanya melihat; klik kartu membuka pop-up rincian pengerjaan yang bisa di-scroll.
+ * lengkap dengan Highlight Acak 3 Foto, Etalase Kategori Alat, Filter Bulan, Pagination,
+ * serta CRUD langsung saat Mode Admin aktif.
  */
 export default function CatalogPage({
   items = [],
@@ -41,9 +44,11 @@ export default function CatalogPage({
   onDeleteItem,
 }) {
   const [search, setSearch] = useState('')
+  const [activeCategory, setActiveCategory] = useState('All')
+  const [activeMonth, setActiveMonth] = useState('All')
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [highlightIds, setHighlightIds] = useState([])
 
-  // Beranda fokus menampilkan pengerjaan yang sudah selesai
   const completedItems = useMemo(
     () =>
       items
@@ -52,24 +57,35 @@ export default function CatalogPage({
     [items],
   )
 
+  const monthOptions = useMemo(
+    () => extractMonthOptions(completedItems),
+    [completedItems],
+  )
+
   const completedImages = useMemo(
     () =>
       completedItems.filter((f) => (f.mimeType || '').startsWith('image/')),
     [completedItems],
   )
 
-  // Inisialisasi 3 highlight acak sekali saat daftar foto masuk / berubah
   useEffect(() => {
     setHighlightIds((prev) => {
       const validPrev = prev.filter((id) =>
         completedImages.some((img) => img.id === id),
       )
-      if (validPrev.length === Math.min(3, completedImages.length) && validPrev.length > 0) {
+      if (
+        validPrev.length === Math.min(3, completedImages.length) &&
+        validPrev.length > 0
+      ) {
         return validPrev
       }
       return pickRandomPhotos(completedImages, 3).map((i) => i.id)
     })
   }, [completedImages])
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [search, activeCategory, activeMonth])
 
   const highlights = useMemo(() => {
     const map = new Map(completedImages.map((img) => [img.id, img]))
@@ -77,18 +93,34 @@ export default function CatalogPage({
   }, [completedImages, highlightIds])
 
   const filteredCompleted = useMemo(() => {
-    if (!search.trim()) return completedItems
-    const q = search.toLowerCase()
-    return completedItems.filter(
-      (f) =>
-        (f.name || '').toLowerCase().includes(q) ||
-        (f.description || '').toLowerCase().includes(q) ||
-        (f.location || '').toLowerCase().includes(q) ||
-        (f.duration || '').toLowerCase().includes(q) ||
-        (f.workDate || '').toLowerCase().includes(q) ||
-        (f.workTime || '').toLowerCase().includes(q),
-    )
-  }, [completedItems, search])
+    return completedItems.filter((f) => {
+      if (
+        activeCategory !== 'All' &&
+        (f.equipmentCategory || 'Lainnya').toLowerCase() !==
+          activeCategory.toLowerCase()
+      ) {
+        return false
+      }
+      if (activeMonth !== 'All' && getMonthKey(f.workDate) !== activeMonth) {
+        return false
+      }
+      if (search.trim()) {
+        const q = search.toLowerCase()
+        return (
+          (f.name || '').toLowerCase().includes(q) ||
+          (f.description || '').toLowerCase().includes(q) ||
+          (f.location || '').toLowerCase().includes(q) ||
+          (f.duration || '').toLowerCase().includes(q) ||
+          (f.equipmentCategory || '').toLowerCase().includes(q) ||
+          (f.workDate || '').toLowerCase().includes(q)
+        )
+      }
+      return true
+    })
+  }, [completedItems, activeCategory, activeMonth, search])
+
+  const visibleItems = filteredCompleted.slice(0, visibleCount)
+  const hasMore = filteredCompleted.length > visibleCount
 
   const handleReshuffle = () => {
     setHighlightIds(pickRandomPhotos(completedImages, 3).map((i) => i.id))
@@ -114,7 +146,7 @@ export default function CatalogPage({
                     size={13}
                     style={{ verticalAlign: 'middle', marginRight: '4px' }}
                   />
-                  Mode Pengunjung · {folderName}
+                  Mode Pengunjung
                 </>
               )}
             </span>
@@ -189,7 +221,7 @@ export default function CatalogPage({
         </section>
       )}
 
-      {/* Pencarian & Daftar Pengerjaan Selesai (Gaya Olshop) */}
+      {/* Filter Olshop + Daftar Pengerjaan Selesai */}
       <section style={{ marginTop: '26px' }}>
         <div className="list-head">
           <h2 className="highlight-heading">
@@ -198,20 +230,16 @@ export default function CatalogPage({
           <span className="count">Terbaru → Terlama</span>
         </div>
 
-        <div className="adv-filter" style={{ marginBottom: '16px' }}>
-          <div className="adv-filter__search">
-            <Search size={16} className="adv-filter__icon" />
-            <input
-              id="beranda-search"
-              name="search"
-              type="search"
-              placeholder="Cari berdasarkan lokasi, deskripsi, durasi, tanggal, atau jam…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="adv-filter__input"
-            />
-          </div>
-        </div>
+        <ActivityFilterBar
+          inputId="beranda-search"
+          search={search}
+          onSearch={setSearch}
+          activeCategory={activeCategory}
+          onCategory={setActiveCategory}
+          monthOptions={monthOptions}
+          activeMonth={activeMonth}
+          onMonth={setActiveMonth}
+        />
 
         {loading && completedItems.length === 0 && (
           <div className="state-box">
@@ -224,8 +252,8 @@ export default function CatalogPage({
           <div className="state-box">
             <Images size={34} stroke="var(--steel)" />
             <h3>
-              {search
-                ? 'Tidak ada pengerjaan selesai yang cocok'
+              {search || activeCategory !== 'All' || activeMonth !== 'All'
+                ? 'Tidak ada pengerjaan selesai yang cocok dengan filter'
                 : 'Belum ada dokumentasi pengerjaan selesai'}
             </h3>
             <p className="lede">
@@ -236,19 +264,33 @@ export default function CatalogPage({
           </div>
         )}
 
-        {filteredCompleted.length > 0 && (
-          <div className="drive-gallery-grid">
-            {filteredCompleted.map((item) => (
-              <ActivityCard
-                key={item.id}
-                item={item}
-                isAdmin={isAdmin}
-                onSelect={onSelectItem}
-                onEdit={onEditItem}
-                onDelete={onDeleteItem}
-              />
-            ))}
-          </div>
+        {visibleItems.length > 0 && (
+          <>
+            <div className="drive-gallery-grid">
+              {visibleItems.map((item) => (
+                <ActivityCard
+                  key={item.id}
+                  item={item}
+                  isAdmin={isAdmin}
+                  onSelect={onSelectItem}
+                  onEdit={onEditItem}
+                  onDelete={onDeleteItem}
+                />
+              ))}
+            </div>
+
+            {hasMore && (
+              <div className="olshop-load-more-wrap">
+                <button
+                  type="button"
+                  className="btn btn--outline"
+                  onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                >
+                  Muat Lebih Banyak ({filteredCompleted.length - visibleCount} tersisa)
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
     </>

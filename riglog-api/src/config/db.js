@@ -44,9 +44,12 @@ export async function ensurePostgresReady() {
         file_id text PRIMARY KEY,
         filename text DEFAULT '',
         work_date text DEFAULT '',
+        end_date text DEFAULT '',
         work_time text DEFAULT '',
         location text DEFAULT '',
         duration text DEFAULT '',
+        equipment_category text DEFAULT '',
+        group_id text DEFAULT '',
         description text DEFAULT '',
         status text DEFAULT 'completed',
         created_at timestamptz DEFAULT now(),
@@ -54,6 +57,9 @@ export async function ensurePostgresReady() {
       );
 
       ALTER TABLE work_activities ADD COLUMN IF NOT EXISTS status text DEFAULT 'completed';
+      ALTER TABLE work_activities ADD COLUMN IF NOT EXISTS end_date text DEFAULT '';
+      ALTER TABLE work_activities ADD COLUMN IF NOT EXISTS equipment_category text DEFAULT '';
+      ALTER TABLE work_activities ADD COLUMN IF NOT EXISTS group_id text DEFAULT '';
     `);
   })().catch((err) => {
     initPromise = null;

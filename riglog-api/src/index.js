@@ -70,9 +70,12 @@ app.post("/api/upload", requireAdmin, async (req, res) => {
       folderPath,
       description,
       workDate,
+      endDate,
       workTime,
       location,
       duration,
+      equipmentCategory,
+      groupId,
       status,
     } = req.body || {};
     if (!dataUrl || typeof dataUrl !== "string") {
@@ -89,18 +92,24 @@ app.post("/api/upload", requireAdmin, async (req, res) => {
         folderPath,
         description,
         workDate,
+        endDate,
         workTime,
         location,
         duration,
+        equipmentCategory,
+        groupId,
         status,
       });
 
       await ActivityModel.upsert(uploaded.fileId, {
         filename: uploaded.filename,
         workDate: uploaded.workDate,
+        endDate: uploaded.endDate,
         workTime: uploaded.workTime,
         location: uploaded.location,
         duration: uploaded.duration,
+        equipmentCategory: uploaded.equipmentCategory,
+        groupId: uploaded.groupId,
         description: uploaded.description,
         status: uploaded.status,
       }).catch((e) =>

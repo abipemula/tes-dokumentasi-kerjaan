@@ -104,3 +104,29 @@ DOKUMENTASI PERUBAHAN (CHANGELOG) - APLIKASI DOKUMENTASI KERJA
   * Menambahkan kolom & metadata `status` (`completed` / `ongoing`) pada tabel
     `work_activities` di Neon DB dan `appProperties` Google Drive.
 ================================================================================
+
+[2026-12-27 22:40 WIB] Kalender Range Cepat, Multi-Foto Carousel, Filter Olshop, WA Share, & Perbaikan BottomNav
+--------------------------------------------------------------------------------
+- Kalender Rentang Tanggal (`DateRangeCalendar.jsx`, `activityHelpers.js`):
+  * Dropdown Bulan dan Tahun terpisah + klik rentang tanggal mulai–selesai
+    langsung di kalender.
+  * Tombol preset durasi cepat (1 Hari, 3 Hari, 1 Minggu, 2 Minggu, 1 Bulan)
+    dengan hitung durasi otomatis tanpa ketik manual.
+  * Jam hanya dipakai sebagai "Perkiraan Jam Mulai" untuk pengerjaan Berlangsung;
+    pengerjaan Selesai cukup menampilkan rentang tanggal kalender & durasi.
+- Privasi Mode Viewer (`ActivityDetailModal.jsx`):
+  * Informasi Arsip Google Drive (Nama File, Ukuran, Waktu Upload) dan tombol
+    link Google Drive disembunyikan sepenuhnya pada Mode Viewer (hanya tampil
+    saat Mode Admin aktif).
+- 4 Fitur Bergaya Olshop Ringan:
+  1. Etalase Kategori Alat (chip horizontal: Excavator, Bulldozer, Dump Truck,
+     Wheel Loader, Motor Grader, Vibro Roller, Servis / Perawatan, Lainnya).
+  2. Filter Bulan dropdown + Pagination ringan ("Muat Lebih Banyak" per 12 item).
+  3. Multi-Foto dalam 1 Kartu Pengerjaan (Carousel + strip thumbnail di pop-up
+     detail, dikelompokkan lewat `groupId` di Neon DB & Google Drive).
+  4. Tombol "Bagikan WA" & "Salin" ringkasan pengerjaan di pop-up detail.
+- Perbaikan Layout (`App.css`):
+  * Memperbaiki `.bottom-nav__inner` dari grid 5 kolom menjadi flex center
+    proporsional sehingga 4 tab navigasi bawah selalu pas di tengah pada semua
+    ukuran layar (desktop maupun HP).
+================================================================================

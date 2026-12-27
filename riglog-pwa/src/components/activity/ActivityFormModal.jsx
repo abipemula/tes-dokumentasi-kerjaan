@@ -1,23 +1,20 @@
 import { useState, useEffect, useRef } from 'react'
-import { X, Upload, Save, Loader, ImagePlus } from 'lucide-react'
-import { formatFileSize } from './ActivityCard'
-
-const getTodayISO = () => {
-  const d = new Date()
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-const getNowTimeHHMM = () => {
-  const d = new Date()
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+import { X, Upload, Save, Loader, ImagePlus, Wrench } from 'lucide-react'
+import DateRangeCalendar from './DateRangeCalendar'
+import {
+  EQUIPMENT_CATEGORIES,
+  getTodayISO,
+  getNowTimeHHMM,
+  calculateDurationText,
+  formatFileSize,
+} from '../../utils/activityHelpers'
 
 /**
- * ActivityFormModal — Modal CRUD (Create & Edit) untuk foto kegiatan (Mode Admin).
- * Field: Status (Selesai / Berlangsung), Tanggal, Jam, Lokasi, Durasi Pengerjaan, Deskripsi, & Pilih Foto (saat create).
+ * ActivityFormModal — Modal CRUD (Create & Edit) untuk dokumentasi kegiatan (Mode Admin).
+ * - Pemilih rentang tanggal kalender (bulan & tahun terpisah + preset 1 Hari..1 Bulan)
+ * - Perkiraan Jam Mulai hanya muncul untuk status Berlangsung; Selesai cukup tanggal kalender
+ * - Pilihan Kategori / Unit Alat (chips)
+ * - Multi-foto otomatis dikelompokkan dalam 1 kartu carousel (groupId)
  */
 export default function ActivityFormModal({
   open = false,
@@ -32,29 +29,41 @@ export default function ActivityFormModal({
 }) {
   const [selectedFiles, setSelectedFiles] = useState([])
   const [status, setStatus] = useState(defaultStatus)
+  const [equipmentCategory, setEquipmentCategory] = useState('Excavator')
   const [workDate, setWorkDate] = useState(getTodayISO)
+  const [endDate, setEndDate] = useState(getTodayISO)
   const [workTime, setWorkTime] = useState(getNowTimeHHMM)
   const [location, setLocation] = useState('')
-  const [duration, setDuration] = useState('')
+  const [duration, setDuration] = useState('1 hari')
   const [description, setDescription] = useState('')
   const fileInputRef = useRef(null)
 
   useEffect(() => {
     if (!open) return
     if (mode === 'edit' && initialItem) {
+      const initStart = initialItem.workDate || getTodayISO()
+      const initEnd = initialItem.endDate || initStart
       setStatus(initialItem.status === 'ongoing' ? 'ongoing' : 'completed')
-      setWorkDate(initialItem.workDate || getTodayISO())
+      setEquipmentCategory(initialItem.equipmentCategory || 'Excavator')
+      setWorkDate(initStart)
+      setEndDate(initEnd)
       setWorkTime(initialItem.workTime || '')
       setLocation(initialItem.location || '')
-      setDuration(initialItem.duration || '')
+      setDuration(
+        initialItem.duration || calculateDurationText(initStart, initEnd),
+      )
       setDescription(initialItem.description || '')
       setSelectedFiles([])
+      if (fileInputRef.current) fileInputRef.current.value = ''
     } else {
+      const today = getTodayISO()
       setStatus(defaultStatus === 'ongoing' ? 'ongoing' : 'completed')
-      setWorkDate(getTodayISO())
+      setEquipmentCategory('Excavator')
+      setWorkDate(today)
+      setEndDate(today)
       setWorkTime(getNowTimeHHMM())
       setLocation('')
-      setDuration('')
+      setDuration('1 hari')
       setDescription('')
       setSelectedFiles([])
       if (fileInputRef.current) fileInputRef.current.value = ''
@@ -72,19 +81,26 @@ export default function ActivityFormModal({
 
   if (!open) return null
 
+  const isOngoing = status === 'ongoing'
+
   const handleSubmit = (e) => {
     e.preventDefault()
+    const cleanStart = workDate.trim() || getTodayISO()
+    const cleanEnd = endDate.trim() || cleanStart
     const payload = {
       status,
-      workDate: workDate.trim() || getTodayISO(),
-      workTime: workTime.trim(),
+      equipmentCategory: equipmentCategory.trim() || 'Lainnya',
+      workDate: cleanStart,
+      endDate: cleanEnd,
+      // Jam hanya dikirim sebagai perkiraan mulai jika status Berlangsung
+      workTime: isOngoing ? workTime.trim() : '',
       location: location.trim(),
-      duration: duration.trim(),
+      duration: duration.trim() || calculateDurationText(cleanStart, cleanEnd),
       description: description.trim(),
     }
 
     if (mode === 'edit' && initialItem) {
-      onSubmitEdit && onSubmitEdit(initialItem.id, payload)
+      onSubmitEdit && onSubmitEdit(initialItem, payload, selectedFiles)
     } else {
       onSubmitCreate && onSubmitCreate(selectedFiles, payload)
     }
@@ -133,16 +149,19 @@ export default function ActivityFormModal({
             />
             <div style={{ minWidth: 0 }}>
               <div className="drive-photo-card__name" title={initialItem.name}>
-                {initialItem.name}
+                {initialItem.description || initialItem.name}
               </div>
               <div className="drive-photo-card__subname">
-                {formatFileSize(initialItem.size)}
+                {Array.isArray(initialItem.photos) && initialItem.photos.length > 1
+                  ? `${initialItem.photos.length} foto dalam kegiatan ini`
+                  : formatFileSize(initialItem.size)}
               </div>
             </div>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="entry-form">
+          {/* Status Pengerjaan */}
           <div className="form-group">
             <label htmlFor="act-status" className="form-label">
               Status Pengerjaan <span className="req">*</span>
@@ -155,29 +174,56 @@ export default function ActivityFormModal({
               onChange={(e) => setStatus(e.target.value)}
             >
               <option value="completed">Selesai (Tampil di Beranda &amp; Galeri)</option>
-              <option value="ongoing">Berlangsung (Tampil di Pengerjaan Berlangsung &amp; Galeri)</option>
+              <option value="ongoing">
+                Berlangsung (Tampil di Pengerjaan Berlangsung &amp; Galeri)
+              </option>
             </select>
           </div>
 
-          <div className="form-grid">
-            <div className="form-group">
-              <label htmlFor="act-work-date" className="form-label">
-                Tanggal <span className="req">*</span>
-              </label>
-              <input
-                id="act-work-date"
-                name="workDate"
-                type="date"
-                className="form-input"
-                value={workDate}
-                onChange={(e) => setWorkDate(e.target.value)}
-                required
-              />
+          {/* Kategori / Unit Alat (Chips cepat ala olshop) */}
+          <div className="form-group">
+            <label className="form-label">
+              <Wrench size={13} style={{ verticalAlign: 'middle', marginRight: '5px' }} />
+              Unit / Kategori Alat <span className="req">*</span>
+            </label>
+            <div className="cal-picker__presets" style={{ marginTop: '4px' }}>
+              {EQUIPMENT_CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`cal-preset-btn${
+                    equipmentCategory === cat ? ' cal-preset-btn--active' : ''
+                  }`}
+                  onClick={() => setEquipmentCategory(cat)}
+                >
+                  {cat}
+                </button>
+              ))}
             </div>
+          </div>
 
+          {/* Kalender Rentang Tanggal (Bulan & Tahun terpisah + Preset Durasi) */}
+          <div className="form-group">
+            <label className="form-label">
+              Tanggal &amp; Durasi Pengerjaan (Pilih di Kalender){' '}
+              <span className="req">*</span>
+            </label>
+            <DateRangeCalendar
+              startDate={workDate}
+              endDate={endDate}
+              onChange={({ workDate: s, endDate: e, duration: d }) => {
+                setWorkDate(s)
+                setEndDate(e)
+                setDuration(d)
+              }}
+            />
+          </div>
+
+          {/* Perkiraan Jam Mulai — HANYA saat Berlangsung (Selesai cukup tanggal kalender) */}
+          {isOngoing && (
             <div className="form-group">
               <label htmlFor="act-work-time" className="form-label">
-                Jam <span className="req">*</span>
+                Perkiraan Jam Mulai
               </label>
               <input
                 id="act-work-time"
@@ -186,11 +232,11 @@ export default function ActivityFormModal({
                 className="form-input"
                 value={workTime}
                 onChange={(e) => setWorkTime(e.target.value)}
-                required
               />
             </div>
-          </div>
+          )}
 
+          {/* Lokasi & Durasi (otomatis terisi dari kalender, masih bisa disesuaikan) */}
           <div className="form-grid">
             <div className="form-group">
               <label htmlFor="act-location" className="form-label">
@@ -201,7 +247,7 @@ export default function ActivityFormModal({
                 name="location"
                 type="text"
                 className="form-input"
-                placeholder="Contoh: Proyek Tol Bawen Seksi 2"
+                placeholder="Contoh: Proyek Tol Bawen / Karang"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 required
@@ -217,7 +263,7 @@ export default function ActivityFormModal({
                 name="duration"
                 type="text"
                 className="form-input"
-                placeholder="Contoh: 4 jam / 08:00 - 12:00"
+                placeholder="Otomatis dari kalender"
                 value={duration}
                 onChange={(e) => setDuration(e.target.value)}
                 required
@@ -225,41 +271,46 @@ export default function ActivityFormModal({
             </div>
           </div>
 
-          {mode === 'create' && (
-            <div className="form-group">
-              <label htmlFor="act-photo-input" className="form-label">
-                Pilih Foto Kegiatan <span className="req">*</span>
-              </label>
-              <label
-                htmlFor="act-photo-input"
-                className="drive-file-picker-box"
-              >
-                <ImagePlus size={18} />
-                <span>
-                  {selectedFiles.length > 0
-                    ? `${selectedFiles.length} foto dipilih (${selectedFiles
-                        .map((f) => f.name)
-                        .slice(0, 2)
-                        .join(', ')}${selectedFiles.length > 2 ? ', …' : ''})`
-                    : 'Klik untuk pilih 1 atau banyak foto…'}
-                </span>
-                <input
-                  ref={fileInputRef}
-                  id="act-photo-input"
-                  name="photos"
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  disabled={submitting}
-                  onChange={(e) =>
-                    setSelectedFiles(Array.from(e.target.files || []))
-                  }
-                  className="hidden-file-input"
-                />
-              </label>
-            </div>
-          )}
+          {/* Multi-Foto (Create wajib >=1 foto; Edit opsional untuk tambah foto ekstra ke carousel) */}
+          <div className="form-group">
+            <label htmlFor="act-photo-input" className="form-label">
+              {mode === 'edit'
+                ? 'Tambah Foto Tambahan ke Carousel (Opsional)'
+                : 'Pilih Foto Kegiatan (Bisa banyak foto sekaligus)'}{' '}
+              {mode === 'create' && <span className="req">*</span>}
+            </label>
+            <label
+              htmlFor="act-photo-input"
+              className="drive-file-picker-box"
+            >
+              <ImagePlus size={18} />
+              <span>
+                {selectedFiles.length > 0
+                  ? `${selectedFiles.length} foto dipilih (${selectedFiles
+                      .map((f) => f.name)
+                      .slice(0, 2)
+                      .join(', ')}${selectedFiles.length > 2 ? ', …' : ''})`
+                  : mode === 'edit'
+                    ? 'Opsional: klik untuk menambah foto ke kegiatan ini…'
+                    : 'Klik untuk pilih 1 atau beberapa foto (otomatis jadi 1 kartu carousel)…'}
+              </span>
+              <input
+                ref={fileInputRef}
+                id="act-photo-input"
+                name="photos"
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={submitting}
+                onChange={(e) =>
+                  setSelectedFiles(Array.from(e.target.files || []))
+                }
+                className="hidden-file-input"
+              />
+            </label>
+          </div>
 
+          {/* Deskripsi Kegiatan */}
           <div className="form-group">
             <label htmlFor="act-description" className="form-label">
               Deskripsi Kegiatan <span className="req">*</span>
@@ -269,7 +320,7 @@ export default function ActivityFormModal({
               name="description"
               rows={3}
               className="form-textarea"
-              placeholder="Contoh: Pengerukan saluran drainase menggunakan Excavator PC200..."
+              placeholder="Contoh: Pemerataan tanah lapangan menggunakan Excavator PC200..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               required
@@ -288,7 +339,10 @@ export default function ActivityFormModal({
             <button
               type="submit"
               className="btn btn--primary"
-              disabled={submitting || (mode === 'create' && selectedFiles.length === 0)}
+              disabled={
+                submitting ||
+                (mode === 'create' && selectedFiles.length === 0)
+              }
             >
               {submitting ? (
                 <>

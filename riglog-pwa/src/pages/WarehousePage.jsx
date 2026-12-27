@@ -1,18 +1,15 @@
-import { useState, useMemo } from 'react'
-import {
-  Images,
-  RefreshCw,
-  Upload,
-  Loader,
-  Search,
-  FolderOpen,
-} from 'lucide-react'
+import { useState, useMemo, useEffect } from 'react'
+import { Images, RefreshCw, Upload, Loader, FolderOpen } from 'lucide-react'
 import ActivityCard from '../components/activity/ActivityCard'
+import ActivityFilterBar from '../components/activity/ActivityFilterBar'
+import { extractMonthOptions, getMonthKey } from '../utils/activityHelpers'
+
+const PAGE_SIZE = 12
 
 /**
- * WarehousePage (diganti menjadi Galeri / Riwayat Dokumentasi):
- * Menampilkan seluruh riwayat dokumentasi foto (Selesai + Berlangsung) dari Google Drive
- * dengan filter cepat status, pencarian, urutan terbaru -> terlama, dan CRUD Mode Admin.
+ * WarehousePage (Galeri / Riwayat Dokumentasi):
+ * Menampilkan arsip lengkap seluruh dokumentasi (Selesai & Berlangsung)
+ * lengkap dengan filter status, etalase kategori alat, filter bulan, dan pagination ringan.
  */
 export default function WarehousePage({
   items = [],
@@ -27,6 +24,9 @@ export default function WarehousePage({
 }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'completed' | 'ongoing'
+  const [activeCategory, setActiveCategory] = useState('All')
+  const [activeMonth, setActiveMonth] = useState('All')
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
   const counts = useMemo(() => {
     const ongoing = items.filter((i) => i.status === 'ongoing').length
@@ -34,45 +34,62 @@ export default function WarehousePage({
     return { all: items.length, completed, ongoing }
   }, [items])
 
+  const monthOptions = useMemo(() => extractMonthOptions(items), [items])
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [search, statusFilter, activeCategory, activeMonth])
+
   const filteredFiles = useMemo(() => {
     const sorted = [...items].sort(
       (a, b) => new Date(b.createdTime || 0) - new Date(a.createdTime || 0),
     )
 
-    const byStatus =
-      statusFilter === 'all'
-        ? sorted
-        : sorted.filter((f) =>
-            statusFilter === 'ongoing'
-              ? f.status === 'ongoing'
-              : f.status !== 'ongoing',
-          )
+    return sorted.filter((f) => {
+      if (statusFilter === 'ongoing' && f.status !== 'ongoing') return false
+      if (statusFilter === 'completed' && f.status === 'ongoing') return false
+      if (
+        activeCategory !== 'All' &&
+        (f.equipmentCategory || 'Lainnya').toLowerCase() !==
+          activeCategory.toLowerCase()
+      ) {
+        return false
+      }
+      if (activeMonth !== 'All' && getMonthKey(f.workDate) !== activeMonth) {
+        return false
+      }
+      if (search.trim()) {
+        const q = search.toLowerCase()
+        return (
+          (f.name || '').toLowerCase().includes(q) ||
+          (f.description || '').toLowerCase().includes(q) ||
+          (f.location || '').toLowerCase().includes(q) ||
+          (f.duration || '').toLowerCase().includes(q) ||
+          (f.equipmentCategory || '').toLowerCase().includes(q) ||
+          (f.workDate || '').toLowerCase().includes(q)
+        )
+      }
+      return true
+    })
+  }, [items, statusFilter, activeCategory, activeMonth, search])
 
-    if (!search.trim()) return byStatus
-    const q = search.toLowerCase()
-    return byStatus.filter(
-      (f) =>
-        (f.name || '').toLowerCase().includes(q) ||
-        (f.description || '').toLowerCase().includes(q) ||
-        (f.location || '').toLowerCase().includes(q) ||
-        (f.duration || '').toLowerCase().includes(q) ||
-        (f.workDate || '').toLowerCase().includes(q) ||
-        (f.workTime || '').toLowerCase().includes(q),
-    )
-  }, [items, statusFilter, search])
+  const visibleItems = filteredFiles.slice(0, visibleCount)
+  const hasMore = filteredFiles.length > visibleCount
 
   return (
     <div className="warehouse-page">
       <section className="masthead">
         <div className="masthead-top-row">
           <div>
-            <span className="status-source-badge">
-              <FolderOpen
-                size={13}
-                style={{ verticalAlign: 'middle', marginRight: '5px' }}
-              />
-              Google Drive: {folderName}
-            </span>
+            {isAdmin && (
+              <span className="status-source-badge">
+                <FolderOpen
+                  size={13}
+                  style={{ verticalAlign: 'middle', marginRight: '5px' }}
+                />
+                Google Drive: {folderName}
+              </span>
+            )}
             <h1 className="display">Galeri &amp; Riwayat Dokumentasi</h1>
             <p className="lede">
               Arsip lengkap seluruh dokumentasi pengerjaan (Selesai &amp; Berlangsung), diurutkan dari terbaru ke terlama.
@@ -100,24 +117,9 @@ export default function WarehousePage({
             )}
           </div>
         </div>
-      </section>
 
-      {/* Search & Filter Status */}
-      <div className="adv-filter" style={{ marginTop: '20px' }}>
-        <div className="adv-filter__search">
-          <Search size={16} className="adv-filter__icon" />
-          <input
-            id="drive-gallery-search"
-            name="search"
-            type="search"
-            placeholder="Cari lokasi, deskripsi, durasi, tanggal, jam, atau nama file…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="adv-filter__input"
-          />
-        </div>
-
-        <div className="adv-filter__pills">
+        {/* Status Filter Pills */}
+        <div className="adv-filter__pills" style={{ marginTop: '14px' }}>
           {[
             { id: 'all', label: `Semua (${counts.all})` },
             { id: 'completed', label: `Selesai (${counts.completed})` },
@@ -133,6 +135,20 @@ export default function WarehousePage({
             </button>
           ))}
         </div>
+      </section>
+
+      {/* Search + Bulan + Etalase Kategori Alat */}
+      <div style={{ marginTop: '18px' }}>
+        <ActivityFilterBar
+          inputId="drive-gallery-search"
+          search={search}
+          onSearch={setSearch}
+          activeCategory={activeCategory}
+          onCategory={setActiveCategory}
+          monthOptions={monthOptions}
+          activeMonth={activeMonth}
+          onMonth={setActiveMonth}
+        />
       </div>
 
       {/* Daftar Galeri */}
@@ -147,7 +163,7 @@ export default function WarehousePage({
         {loading && items.length === 0 && (
           <div className="state-box">
             <Loader size={28} className="spin" />
-            <p>Mengambil riwayat dokumentasi dari Google Drive “{folderName}”…</p>
+            <p>Mengambil riwayat dokumentasi…</p>
           </div>
         )}
 
@@ -155,9 +171,12 @@ export default function WarehousePage({
           <div className="state-box">
             <Images size={36} stroke="var(--steel)" />
             <h3>
-              {search || statusFilter !== 'all'
+              {search ||
+              statusFilter !== 'all' ||
+              activeCategory !== 'All' ||
+              activeMonth !== 'All'
                 ? 'Tidak ada dokumentasi yang cocok dengan filter'
-                : `Folder "${folderName}" masih kosong`}
+                : 'Belum ada dokumentasi tersimpan'}
             </h3>
             <p className="lede">
               {isAdmin
@@ -167,19 +186,33 @@ export default function WarehousePage({
           </div>
         )}
 
-        {filteredFiles.length > 0 && (
-          <div className="drive-gallery-grid">
-            {filteredFiles.map((item) => (
-              <ActivityCard
-                key={item.id}
-                item={item}
-                isAdmin={isAdmin}
-                onSelect={onSelectItem}
-                onEdit={onEditItem}
-                onDelete={onDeleteItem}
-              />
-            ))}
-          </div>
+        {visibleItems.length > 0 && (
+          <>
+            <div className="drive-gallery-grid">
+              {visibleItems.map((item) => (
+                <ActivityCard
+                  key={item.id}
+                  item={item}
+                  isAdmin={isAdmin}
+                  onSelect={onSelectItem}
+                  onEdit={onEditItem}
+                  onDelete={onDeleteItem}
+                />
+              ))}
+            </div>
+
+            {hasMore && (
+              <div className="olshop-load-more-wrap">
+                <button
+                  type="button"
+                  className="btn btn--outline"
+                  onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+                >
+                  Muat Lebih Banyak ({filteredFiles.length - visibleCount} tersisa)
+                </button>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>
