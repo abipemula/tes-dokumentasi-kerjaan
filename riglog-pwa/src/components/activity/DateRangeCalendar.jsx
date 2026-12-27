@@ -1,28 +1,40 @@
 import { useState, useEffect, useMemo } from 'react'
-import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Calendar, ArrowRight } from 'lucide-react'
 import {
   MONTH_NAMES_ID,
   toISODate,
   parseISODate,
-  formatDateRangeLabel,
+  formatWorkDate,
   calculateDurationText,
 } from '../../utils/activityHelpers'
 
 const WEEKDAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
 
 const PRESETS = [
-  { label: '1 Hari', type: 'days', value: 1 },
-  { label: '3 Hari', type: 'days', value: 3 },
-  { label: '1 Minggu', type: 'days', value: 7 },
-  { label: '2 Minggu', type: 'days', value: 14 },
-  { label: '1 Bulan', type: 'months', value: 1 },
+  { id: '1d', label: '1 Hari', type: 'days', value: 1 },
+  { id: '3d', label: '3 Hari', type: 'days', value: 3 },
+  { id: '1w', label: '1 Minggu', type: 'days', value: 7 },
+  { id: '2w', label: '2 Minggu', type: 'days', value: 14 },
+  { id: '1m', label: '1 Bulan', type: 'months', value: 1 },
 ]
+
+const computePresetEnd = (startIso, preset) => {
+  const base = parseISODate(startIso) || new Date()
+  const endObj = new Date(base.getTime())
+  if (preset.type === 'months') {
+    endObj.setMonth(endObj.getMonth() + preset.value)
+    endObj.setDate(endObj.getDate() - 1)
+  } else {
+    endObj.setDate(endObj.getDate() + preset.value - 1)
+  }
+  return toISODate(endObj)
+}
 
 /**
  * DateRangeCalendar — Kalender pemilih rentang tanggal pengerjaan yang ringan & cepat:
- * - Pilihan Bulan dan Tahun terpisah (dropdown) + panah prev/next
- * - Klik langsung tanggal mulai -> tanggal selesai di kalender
- * - Preset cepat (1 Hari, 3 Hari, 1 Minggu, 2 Minggu, 1 Bulan) tanpa ketik manual
+ * - Menampilkan kotak Tanggal Mulai & Tanggal Selesai secara langsung dan jelas
+ * - Saat klik preset (1 Hari .. 1 Bulan), Tanggal Selesai langsung terisi & tampil otomatis
+ * - Dropdown Bulan dan Tahun terpisah + panah prev/next
  */
 export default function DateRangeCalendar({
   startDate = '',
@@ -64,6 +76,18 @@ export default function DateRangeCalendar({
     return cells
   }, [viewYear, viewMonth])
 
+  const activeEnd = endDate || startDate
+
+  const activePresetId = useMemo(() => {
+    if (!startDate || !activeEnd) return ''
+    for (const preset of PRESETS) {
+      if (computePresetEnd(startDate, preset) === activeEnd) {
+        return preset.id
+      }
+    }
+    return ''
+  }, [startDate, activeEnd])
+
   const emitRange = (nextStart, nextEnd) => {
     const resolvedEnd = nextEnd && nextEnd >= nextStart ? nextEnd : nextStart
     const durationText = calculateDurationText(nextStart, resolvedEnd)
@@ -73,6 +97,14 @@ export default function DateRangeCalendar({
         endDate: resolvedEnd,
         duration: durationText,
       })
+  }
+
+  const jumpCalendarTo = (iso) => {
+    const d = parseISODate(iso)
+    if (d) {
+      setViewYear(d.getFullYear())
+      setViewMonth(d.getMonth())
+    }
   }
 
   const handleDayClick = (iso) => {
@@ -93,16 +125,11 @@ export default function DateRangeCalendar({
   const handlePresetClick = (preset) => {
     const base = parseISODate(startDate) || new Date()
     const startIso = toISODate(base)
-    const endObj = new Date(base.getTime())
-    if (preset.type === 'months') {
-      endObj.setMonth(endObj.getMonth() + preset.value)
-      endObj.setDate(endObj.getDate() - 1)
-    } else {
-      endObj.setDate(endObj.getDate() + preset.value - 1)
-    }
-    const endIso = toISODate(endObj)
+    const endIso = computePresetEnd(startIso, preset)
     setPickingEnd(false)
     emitRange(startIso, endIso)
+    // Langsung arahkan tampilan kalender ke bulan Tanggal Selesai agar langsung terlihat!
+    jumpCalendarTo(endIso)
   }
 
   const handlePrevMonth = () => {
@@ -123,28 +150,65 @@ export default function DateRangeCalendar({
     }
   }
 
-  const activeEnd = endDate || startDate
-
   return (
     <div className="cal-picker">
-      {/* Ringkasan Rentang Terpilih */}
+      {/* Tampilan Eksplisit Tanggal Mulai -> Tanggal Selesai + Durasi */}
+      <div className="cal-date-pair">
+        <button
+          type="button"
+          className={`cal-date-box${!pickingEnd ? ' cal-date-box--active' : ''}`}
+          onClick={() => {
+            setPickingEnd(false)
+            jumpCalendarTo(startDate)
+          }}
+          title="Klik untuk lompat ke bulan Tanggal Mulai"
+        >
+          <span className="cal-date-box__label">
+            <Calendar size={11} /> Tanggal Mulai
+          </span>
+          <strong className="cal-date-box__val">
+            {startDate ? formatWorkDate(startDate) : 'Pilih tanggal'}
+          </strong>
+        </button>
+
+        <ArrowRight size={15} className="cal-date-pair__arrow" />
+
+        <button
+          type="button"
+          className={`cal-date-box${pickingEnd ? ' cal-date-box--active' : ''}`}
+          onClick={() => {
+            setPickingEnd(true)
+            jumpCalendarTo(activeEnd)
+          }}
+          title="Klik untuk lompat ke bulan Tanggal Selesai"
+        >
+          <span className="cal-date-box__label">
+            <Calendar size={11} /> Tanggal Selesai
+          </span>
+          <strong className="cal-date-box__val">
+            {activeEnd ? formatWorkDate(activeEnd) : 'Otomatis / Pilih'}
+          </strong>
+        </button>
+      </div>
+
+      {/* Ringkasan Durasi + Preset Cepat */}
       <div className="cal-picker__summary">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Calendar size={14} color="var(--accent)" />
-          <strong>{formatDateRangeLabel(startDate, activeEnd)}</strong>
-        </div>
+        <span style={{ fontSize: '0.74rem', color: '#475569', fontWeight: 600 }}>
+          Pilih cepat durasi:
+        </span>
         <span className="cal-picker__dur-badge">
-          {calculateDurationText(startDate, activeEnd) || 'Pilih tanggal'}
+          {calculateDurationText(startDate, activeEnd) || '1 hari'}
         </span>
       </div>
 
-      {/* Tombol Preset Cepat Durasi */}
       <div className="cal-picker__presets">
         {PRESETS.map((preset) => (
           <button
-            key={preset.label}
+            key={preset.id}
             type="button"
-            className="cal-preset-btn"
+            className={`cal-preset-btn${
+              activePresetId === preset.id ? ' cal-preset-btn--active' : ''
+            }`}
             onClick={() => handlePresetClick(preset)}
           >
             {preset.label}
@@ -237,8 +301,8 @@ export default function DateRangeCalendar({
 
       <p className="cal-picker__hint">
         {pickingEnd
-          ? 'Klik tanggal selesai di kalender (atau pilih preset durasi di atas).'
-          : 'Klik tanggal mulai lalu klik tanggal selesai, atau pakai tombol preset cepat.'}
+          ? 'Klik tanggal selesai di kalender, atau klik preset (1 Minggu – 1 Bulan) di atas.'
+          : 'Klik tanggal mulai di kalender, lalu pilih tanggal selesai atau tombol preset cepat.'}
       </p>
     </div>
   )

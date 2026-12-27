@@ -6,14 +6,17 @@ import Footer from './components/Footer.jsx'
 import CatalogPage from './pages/CatalogPage.jsx'
 import StockLogsPage from './pages/StockLogsPage.jsx'
 import WarehousePage from './pages/WarehousePage.jsx'
+import ServicePage from './pages/ServicePage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import PWABadge from './components/PWABadge.jsx'
 import SplashScreen from './components/common/SplashScreen.jsx'
 import ActivityDetailModal from './components/activity/ActivityDetailModal.jsx'
 import ActivityFormModal from './components/activity/ActivityFormModal.jsx'
+import ReportExportModal from './components/activity/ReportExportModal.jsx'
 import ConfirmModal from './components/modals/ConfirmModal.jsx'
 import authService from './services/authService.js'
 import uploadService from './services/uploadService.js'
+import serviceLogService from './services/serviceLogService.js'
 import {
   hydrateOfflineStore,
   getPendingSyncCount,
@@ -21,11 +24,12 @@ import {
 } from './services/offlineSyncService.js'
 import './App.css'
 
-const VALID_TABS = new Set(['Catalog', 'StockLogs', 'Warehouse', 'Profile'])
+const VALID_TABS = new Set(['Catalog', 'StockLogs', 'Warehouse', 'Service', 'Profile'])
 const TAB_HASH = {
   Catalog: '#beranda',
   StockLogs: '#berlangsung',
   Warehouse: '#galeri',
+  Service: '#servis',
   Profile: '#profil',
 }
 
@@ -40,6 +44,11 @@ function App() {
   const [folderName, setFolderName] = useState('Dokum Alat')
   const [loadingActivities, setLoadingActivities] = useState(true)
   const [toast, setToast] = useState({ type: '', message: '' })
+
+  // State khusus Admin: pencatatan servis alat & modal rekap export (.xlsx / .pdf)
+  const [services, setServices] = useState([])
+  const [loadingServices, setLoadingServices] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
 
   // Modal CRUD (Create / Edit / Delete / Toggle Status)
   const [formModal, setFormModal] = useState({
@@ -94,11 +103,79 @@ function App() {
     fetchActivities()
   }, [fetchActivities])
 
+  const fetchServices = useCallback(async () => {
+    if (!authService.isLoggedIn()) {
+      setServices([])
+      return
+    }
+    try {
+      setLoadingServices(true)
+      const res = await serviceLogService.list()
+      if (res?.success && Array.isArray(res.data)) {
+        setServices(res.data)
+      }
+    } catch {
+      // ignore if not admin or offline
+    } finally {
+      setLoadingServices(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (isAdmin) {
+      fetchServices()
+    } else {
+      setServices([])
+      if (tab === 'Service') {
+        setTab('Catalog')
+      }
+    }
+  }, [isAdmin, fetchServices, tab])
+
   useEffect(() => {
     const syncAuth = () => setIsAdmin(authService.isLoggedIn())
     window.addEventListener('riglog-auth-changed', syncAuth)
     authService.verify().then((valid) => setIsAdmin(valid))
-    return () => window.removeEventListener('riglog-auth-changed', syncAuth)
+    const handleCreateService = async (payload) => {
+    try {
+      const res = await serviceLogService.create(payload)
+      if (res?.success && res?.data) {
+        setServices((prev) => [res.data, ...prev])
+        showNotice('Catatan servis alat berhasil disimpan!', 'success')
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal menyimpan catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  const handleUpdateService = async (id, payload) => {
+    try {
+      const res = await serviceLogService.update(id, payload)
+      if (res?.success && res?.data) {
+        setServices((prev) =>
+          prev.map((item) => (item.id === id ? res.data : item)),
+        )
+        showNotice('Catatan servis alat berhasil diperbarui!', 'success')
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal memperbarui catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  const handleDeleteService = async (id) => {
+    try {
+      await serviceLogService.remove(id)
+      setServices((prev) => prev.filter((item) => item.id !== id))
+      showNotice('Catatan servis alat berhasil dihapus.', 'success')
+    } catch (err) {
+      showNotice(err.message || 'Gagal menghapus catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  return () => window.removeEventListener('riglog-auth-changed', syncAuth)
   }, [])
 
   useEffect(() => {
@@ -133,7 +210,46 @@ function App() {
       }
     }, 6000)
 
-    return () => {
+    const handleCreateService = async (payload) => {
+    try {
+      const res = await serviceLogService.create(payload)
+      if (res?.success && res?.data) {
+        setServices((prev) => [res.data, ...prev])
+        showNotice('Catatan servis alat berhasil disimpan!', 'success')
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal menyimpan catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  const handleUpdateService = async (id, payload) => {
+    try {
+      const res = await serviceLogService.update(id, payload)
+      if (res?.success && res?.data) {
+        setServices((prev) =>
+          prev.map((item) => (item.id === id ? res.data : item)),
+        )
+        showNotice('Catatan servis alat berhasil diperbarui!', 'success')
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal memperbarui catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  const handleDeleteService = async (id) => {
+    try {
+      await serviceLogService.remove(id)
+      setServices((prev) => prev.filter((item) => item.id !== id))
+      showNotice('Catatan servis alat berhasil dihapus.', 'success')
+    } catch (err) {
+      showNotice(err.message || 'Gagal menghapus catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  return () => {
       window.removeEventListener('online', handleOnline)
       window.removeEventListener('riglog-auth-changed', runSync)
       document.removeEventListener('visibilitychange', handleVisibility)
@@ -214,7 +330,46 @@ function App() {
 
     window.addEventListener('popstate', handlePopState)
     window.addEventListener('keydown', handleKeyDown)
-    return () => {
+    const handleCreateService = async (payload) => {
+    try {
+      const res = await serviceLogService.create(payload)
+      if (res?.success && res?.data) {
+        setServices((prev) => [res.data, ...prev])
+        showNotice('Catatan servis alat berhasil disimpan!', 'success')
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal menyimpan catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  const handleUpdateService = async (id, payload) => {
+    try {
+      const res = await serviceLogService.update(id, payload)
+      if (res?.success && res?.data) {
+        setServices((prev) =>
+          prev.map((item) => (item.id === id ? res.data : item)),
+        )
+        showNotice('Catatan servis alat berhasil diperbarui!', 'success')
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal memperbarui catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  const handleDeleteService = async (id) => {
+    try {
+      await serviceLogService.remove(id)
+      setServices((prev) => prev.filter((item) => item.id !== id))
+      showNotice('Catatan servis alat berhasil dihapus.', 'success')
+    } catch (err) {
+      showNotice(err.message || 'Gagal menghapus catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  return () => {
       window.removeEventListener('popstate', handlePopState)
       window.removeEventListener('keydown', handleKeyDown)
     }
@@ -523,6 +678,45 @@ function App() {
     }
   }
 
+  const handleCreateService = async (payload) => {
+    try {
+      const res = await serviceLogService.create(payload)
+      if (res?.success && res?.data) {
+        setServices((prev) => [res.data, ...prev])
+        showNotice('Catatan servis alat berhasil disimpan!', 'success')
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal menyimpan catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  const handleUpdateService = async (id, payload) => {
+    try {
+      const res = await serviceLogService.update(id, payload)
+      if (res?.success && res?.data) {
+        setServices((prev) =>
+          prev.map((item) => (item.id === id ? res.data : item)),
+        )
+        showNotice('Catatan servis alat berhasil diperbarui!', 'success')
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal memperbarui catatan servis.', 'error')
+      throw err
+    }
+  }
+
+  const handleDeleteService = async (id) => {
+    try {
+      await serviceLogService.remove(id)
+      setServices((prev) => prev.filter((item) => item.id !== id))
+      showNotice('Catatan servis alat berhasil dihapus.', 'success')
+    } catch (err) {
+      showNotice(err.message || 'Gagal menghapus catatan servis.', 'error')
+      throw err
+    }
+  }
+
   return (
     <div className="shell">
       {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
@@ -570,6 +764,7 @@ function App() {
             onOpenCreate={handleOpenCreate}
             onEditItem={handleOpenEdit}
             onDeleteItem={setDeleteTarget}
+            onOpenReport={() => setReportOpen(true)}
           />
         )}
 
@@ -597,6 +792,20 @@ function App() {
             onOpenCreate={handleOpenCreate}
             onEditItem={handleOpenEdit}
             onDeleteItem={setDeleteTarget}
+            onOpenReport={() => setReportOpen(true)}
+          />
+        )}
+
+        {tab === 'Service' && isAdmin && (
+          <ServicePage
+            isAdmin={isAdmin}
+            services={services}
+            loading={loadingServices}
+            onRefresh={fetchServices}
+            onCreateService={handleCreateService}
+            onUpdateService={handleUpdateService}
+            onDeleteService={handleDeleteService}
+            onOpenReport={() => setReportOpen(true)}
           />
         )}
 
@@ -608,6 +817,15 @@ function App() {
           />
         )}
       </main>
+
+      {/* Modal Rekap Bulanan / Rentang Tanggal (Export Excel .xlsx & Cetak PDF) */}
+      <ReportExportModal
+        open={reportOpen}
+        isAdmin={isAdmin}
+        activities={activities}
+        services={services}
+        onClose={() => setReportOpen(false)}
+      />
 
       {/* Pop-up Detail Pengerjaan Scrollable (Bergaya Olshop — bukan halaman terpisah) */}
       <ActivityDetailModal
@@ -649,7 +867,11 @@ function App() {
       <PWABadge />
       <Footer />
 
-      <BottomNav activeTab={tab} onSelectTab={handleNavigateTab} />
+      <BottomNav
+        activeTab={tab}
+        isAdmin={isAdmin}
+        onSelectTab={handleNavigateTab}
+      />
     </div>
   )
 }

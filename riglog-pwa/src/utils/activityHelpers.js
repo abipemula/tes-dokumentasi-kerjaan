@@ -5,7 +5,6 @@ export const EQUIPMENT_CATEGORIES = [
   'Wheel Loader',
   'Motor Grader',
   'Vibro Roller',
-  'Servis / Perawatan',
   'Lainnya',
 ]
 
@@ -108,8 +107,17 @@ export const formatMonthKeyLabel = (monthKey) => {
 export const extractMonthOptions = (items = []) => {
   const set = new Set()
   items.forEach((item) => {
-    const mk = getMonthKey(item.workDate)
+    const mk = getMonthKey(item.workDate || item.serviceDate)
     if (mk) set.add(mk)
   })
   return Array.from(set).sort((a, b) => b.localeCompare(a))
+}
+
+export const formatRupiah = (amount) => {
+  const num = Number(amount || 0)
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    maximumFractionDigits: 0,
+  }).format(Number.isFinite(num) ? num : 0)
 }

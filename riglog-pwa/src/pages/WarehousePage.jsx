@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
-import { Images, RefreshCw, Upload, Loader, FolderOpen } from 'lucide-react'
+import { Images, RefreshCw, Upload, Loader, FolderOpen, FileSpreadsheet } from 'lucide-react'
 import ActivityCard from '../components/activity/ActivityCard'
 import ActivityFilterBar from '../components/activity/ActivityFilterBar'
 import { extractMonthOptions, getMonthKey } from '../utils/activityHelpers'
@@ -21,6 +21,7 @@ export default function WarehousePage({
   onOpenCreate,
   onEditItem,
   onDeleteItem,
+  onOpenReport,
 }) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'completed' | 'ongoing'
@@ -105,6 +106,16 @@ export default function WarehousePage({
             >
               <RefreshCw size={15} className={loading ? 'spin' : ''} /> Muat Ulang
             </button>
+
+            {onOpenReport && (
+              <button
+                type="button"
+                className="btn btn--outline btn--sm"
+                onClick={onOpenReport}
+              >
+                <FileSpreadsheet size={15} /> Rekap / Print
+              </button>
+            )}
 
             {isAdmin && (
               <button

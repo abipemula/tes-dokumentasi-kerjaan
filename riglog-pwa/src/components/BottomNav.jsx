@@ -17,6 +17,7 @@ import {
   Shield,
   Hourglass,
   Images,
+  Wrench,
 } from 'lucide-react'
 import settingsService, { readCachedSettings } from '../services/settingsService'
 
@@ -25,6 +26,7 @@ export const NAV_ICON_CATALOG = {
   LayoutGrid,
   Hourglass,
   Images,
+  Wrench,
   UserCheck,
   Cpu,
   Store,
@@ -45,13 +47,16 @@ export const BOTTOM_TABS = [
   { id: 'Catalog', label: 'Beranda', defaultIcon: 'LayoutGrid' },
   { id: 'StockLogs', label: 'Berlangsung', defaultIcon: 'Hourglass' },
   { id: 'Warehouse', label: 'Galeri', defaultIcon: 'Images' },
+  { id: 'Service', label: 'Servis', defaultIcon: 'Wrench', adminOnly: true },
   { id: 'Profile', label: 'Profil', defaultIcon: 'UserCheck' },
 ]
 
 /**
- * BottomNav — Bottom Navigation Bar 4 tab utama (Beranda, Berlangsung, Galeri, Profil).
+ * BottomNav — Bottom Navigation Bar yang selalu pas di tengah (center).
+ * Mode Viewer: 4 tab (Beranda, Berlangsung, Galeri, Profil).
+ * Mode Admin: 5 tab (+ Servis Alat).
  */
-export default function BottomNav({ activeTab, onSelectTab }) {
+export default function BottomNav({ activeTab, isAdmin = false, onSelectTab }) {
   const [navIcons, setNavIcons] = useState(
     () => readCachedSettings().navIcons || {},
   )
@@ -70,10 +75,12 @@ export default function BottomNav({ activeTab, onSelectTab }) {
       window.removeEventListener('riglog-settings-updated', loadIcons)
   }, [])
 
+  const visibleTabs = BOTTOM_TABS.filter((t) => !t.adminOnly || isAdmin)
+
   return (
     <nav className="bottom-nav" aria-label="Bottom Navigation Bar">
       <div className="bottom-nav__inner">
-        {BOTTOM_TABS.map((item) => {
+        {visibleTabs.map((item) => {
           const customVal = navIcons[item.id]
           const isImageIcon =
             typeof customVal === 'string' &&

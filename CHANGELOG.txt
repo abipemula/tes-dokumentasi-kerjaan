@@ -130,3 +130,25 @@ DOKUMENTASI PERUBAHAN (CHANGELOG) - APLIKASI DOKUMENTASI KERJA
     proporsional sehingga 4 tab navigasi bawah selalu pas di tengah pada semua
     ukuran layar (desktop maupun HP).
 ================================================================================
+
+[2026-12-27 22:55 WIB] Halaman Servis Alat (Khusus Admin), Rekap Export .xlsx/.pdf, & Tampilan Tanggal Mulai-Selesai
+--------------------------------------------------------------------------------
+- Kalender Rentang Tanggal (`DateRangeCalendar.jsx`):
+  * Menampilkan kotak eksplisit "Tanggal Mulai" dan "Tanggal Selesai" di atas
+    kalender; saat klik preset (1 Hari, 3 Hari, 1 Minggu, 2 Minggu, 1 Bulan),
+    Tanggal Selesai langsung terhitung, tampil jelas, dan kalender otomatis
+    menyorot bulan Tanggal Selesai.
+- Halaman Khusus Servis Alat (`ServicePage.jsx`, `serviceRoutes.js`, `serviceModel.js`):
+  * Tab & halaman `Servis` hanya tampil dan dapat diakses di Mode Admin
+    (seluruh endpoint `/api/services` dilindungi `requireAdmin`, tabel Neon
+    `equipment_services`).
+  * Field lengkap: Tanggal Servis, Unit/Nama Alat, Deskripsi Bagian yang
+    Diservis, Biaya Servis (Rp), Status (Menunggu/Dikerjakan vs Selesai),
+    Lokasi/Mekanik (opsional), dan Foto Nota (opsional) — tanpa estimasi waktu.
+  * Dilengkapi ringkasan KPI total servis & total biaya servis.
+- Fitur Rekap Bulanan & Rentang Tanggal (`ReportExportModal.jsx`):
+  * Mendukung pilihan Rekap Akhir Bulan (1 bulan penuh) atau Rentang Tanggal
+    Kustom menggunakan kalender.
+  * Output 2 dokumen: Excel asli (`.xlsx` via SheetJS) dan PDF siap cetak/simpan
+    format A4 (termasuk opsi menyertakan rekap Servis & Biaya khusus Admin).
+================================================================================

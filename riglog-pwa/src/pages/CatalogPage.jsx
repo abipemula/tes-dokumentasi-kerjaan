@@ -9,6 +9,7 @@ import {
   RefreshCw,
   CheckCircle2,
   ArrowRight,
+  FileSpreadsheet,
 } from 'lucide-react'
 import ActivityCard from '../components/activity/ActivityCard'
 import ActivityFilterBar from '../components/activity/ActivityFilterBar'
@@ -42,6 +43,7 @@ export default function CatalogPage({
   onOpenCreate,
   onEditItem,
   onDeleteItem,
+  onOpenReport,
 }) {
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState('All')
@@ -165,6 +167,16 @@ export default function CatalogPage({
             >
               <RefreshCw size={15} className={loading ? 'spin' : ''} /> Muat Ulang
             </button>
+
+            {onOpenReport && (
+              <button
+                type="button"
+                className="btn btn--outline btn--sm"
+                onClick={onOpenReport}
+              >
+                <FileSpreadsheet size={15} /> Rekap / Print
+              </button>
+            )}
 
             {isAdmin && (
               <button

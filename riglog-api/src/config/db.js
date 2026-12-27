@@ -60,6 +60,22 @@ export async function ensurePostgresReady() {
       ALTER TABLE work_activities ADD COLUMN IF NOT EXISTS end_date text DEFAULT '';
       ALTER TABLE work_activities ADD COLUMN IF NOT EXISTS equipment_category text DEFAULT '';
       ALTER TABLE work_activities ADD COLUMN IF NOT EXISTS group_id text DEFAULT '';
+
+      CREATE TABLE IF NOT EXISTS equipment_services (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        service_date text NOT NULL,
+        equipment_name text NOT NULL,
+        serviced_part text NOT NULL,
+        cost numeric(14,2) DEFAULT 0,
+        location text DEFAULT '',
+        technician text DEFAULT '',
+        status text DEFAULT 'ongoing',
+        photo_file_id text DEFAULT '',
+        photo_url text DEFAULT '',
+        notes text DEFAULT '',
+        created_at timestamptz DEFAULT now(),
+        updated_at timestamptz DEFAULT now()
+      );
     `);
   })().catch((err) => {
     initPromise = null;

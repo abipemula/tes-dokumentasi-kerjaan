@@ -12,6 +12,7 @@ import authRoutes from "./routes/authRoutes.js";
 import settingsRoutes from "./routes/settingsRoutes.js";
 import checkoutRoutes from "./routes/checkoutRoutes.js";
 import mediaRoutes from "./routes/mediaRoutes.js";
+import serviceRoutes from "./routes/serviceRoutes.js";
 import { requireAdmin } from "./middleware/adminAuth.js";
 import { isPostgresConfigured, ensurePostgresReady } from "./config/db.js";
 import { isSupabaseConfigured } from "./config/supabaseClient.js";
@@ -219,6 +220,7 @@ app.use("/api/customers", supplierRoutes);
 app.use("/api/stock-logs", stockLogRoutes);
 app.use("/api/checkout", checkoutRoutes);
 app.use("/api/media", mediaRoutes);
+app.use("/api/services", serviceRoutes);
 
 if (isPostgresConfigured) {
   ensurePostgresReady()
