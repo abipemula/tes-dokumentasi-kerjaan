@@ -1,5 +1,4 @@
 import { useState, useMemo, useEffect } from 'react'
-import * as XLSX from 'xlsx'
 import { X, FileSpreadsheet, Printer, Calendar } from 'lucide-react'
 import DateRangeCalendar from './DateRangeCalendar'
 import {
@@ -121,8 +120,9 @@ export default function ReportExportModal({
       ? `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`
       : `${activeRange.start}_sd_${activeRange.end}`
 
-  // EXPORT EXCEL (.xlsx)
-  const handleExportXlsx = () => {
+  // EXPORT EXCEL (.xlsx) — dynamic import agar bundle awal web tetap super enteng!
+  const handleExportXlsx = async () => {
+    const XLSX = await import('xlsx')
     const wb = XLSX.utils.book_new()
 
     const workRows = matchedActivities.map((item, idx) => ({
