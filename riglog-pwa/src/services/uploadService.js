@@ -84,7 +84,7 @@ class UploadService {
 
   async uploadImage(
     file,
-    { folderPath, description, workDate, workTime, location, duration } = {},
+    { folderPath, description, workDate, workTime, location, duration, status } = {},
   ) {
     if (!file) {
       throw new Error('Pilih file gambar terlebih dahulu.')
@@ -118,6 +118,7 @@ class UploadService {
           ...(workTime ? { workTime } : {}),
           ...(location ? { location } : {}),
           ...(duration ? { duration } : {}),
+          ...(status ? { status } : {}),
         },
         { timeout: 60000 },
       )

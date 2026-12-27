@@ -2,6 +2,14 @@ import { isPostgresConfigured, pgPool, ensurePostgresReady } from "../config/db.
 
 const localFallbackMap = new Map();
 
+const normalizeStatus = (val) => {
+  const s = String(val || "").trim().toLowerCase();
+  if (s === "ongoing" || s === "berlangsung" || s === "in_progress") {
+    return "ongoing";
+  }
+  return "completed";
+};
+
 const normalizePayload = (payload = {}) => ({
   filename: typeof payload.filename === "string" ? payload.filename.trim() : "",
   workDate: typeof payload.workDate === "string" ? payload.workDate.trim() : "",
@@ -10,6 +18,7 @@ const normalizePayload = (payload = {}) => ({
   duration: typeof payload.duration === "string" ? payload.duration.trim() : "",
   description:
     typeof payload.description === "string" ? payload.description.trim() : "",
+  status: normalizeStatus(payload.status),
 });
 
 export const ActivityModel = {
@@ -17,7 +26,7 @@ export const ActivityModel = {
     if (isPostgresConfigured) {
       await ensurePostgresReady();
       const { rows } = await pgPool.query(
-        `SELECT file_id, filename, work_date, work_time, location, duration, description, created_at, updated_at
+        `SELECT file_id, filename, work_date, work_time, location, duration, description, status, created_at, updated_at
          FROM work_activities`
       );
       const map = new Map();
@@ -30,6 +39,7 @@ export const ActivityModel = {
           location: row.location || "",
           duration: row.duration || "",
           description: row.description || "",
+          status: normalizeStatus(row.status),
           updatedAt: row.updated_at,
         });
       }
@@ -47,8 +57,8 @@ export const ActivityModel = {
       await ensurePostgresReady();
       const { rows } = await pgPool.query(
         `INSERT INTO work_activities (
-           file_id, filename, work_date, work_time, location, duration, description, updated_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+           file_id, filename, work_date, work_time, location, duration, description, status, updated_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
          ON CONFLICT (file_id) DO UPDATE SET
            filename = COALESCE(NULLIF(EXCLUDED.filename, ''), work_activities.filename),
            work_date = EXCLUDED.work_date,
@@ -56,8 +66,9 @@ export const ActivityModel = {
            location = EXCLUDED.location,
            duration = EXCLUDED.duration,
            description = EXCLUDED.description,
+           status = EXCLUDED.status,
            updated_at = now()
-         RETURNING file_id, filename, work_date, work_time, location, duration, description, updated_at`,
+         RETURNING file_id, filename, work_date, work_time, location, duration, description, status, updated_at`,
         [
           fileId,
           clean.filename,
@@ -66,6 +77,7 @@ export const ActivityModel = {
           clean.location,
           clean.duration,
           clean.description,
+          clean.status,
         ]
       );
       const row = rows[0];
@@ -77,6 +89,7 @@ export const ActivityModel = {
         location: row.location || "",
         duration: row.duration || "",
         description: row.description || "",
+        status: normalizeStatus(row.status),
         updatedAt: row.updated_at,
       };
     }

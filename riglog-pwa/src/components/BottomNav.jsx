@@ -15,47 +15,43 @@ import {
   Star,
   Package,
   Shield,
-  ShoppingCart,
+  Hourglass,
+  Images,
 } from 'lucide-react'
-import { useFavorites } from '../hooks/useFavorites'
 import settingsService, { readCachedSettings } from '../services/settingsService'
 
-// Peta pilihan ikon bawaan (bisa dipilih dari Panel Admin atau diubah langsung di sini)
+// Peta pilihan ikon bawaan
 export const NAV_ICON_CATALOG = {
+  LayoutGrid,
+  Hourglass,
+  Images,
+  UserCheck,
   Cpu,
   Store,
-  LayoutGrid,
   ArrowLeftRight,
   ClipboardList,
   History,
-  ShoppingCart,
   BookmarkCheck,
   Heart,
   Star,
   Boxes,
   Warehouse,
   Package,
-  UserCheck,
   User,
   Shield,
 }
 
 export const BOTTOM_TABS = [
   { id: 'Catalog', label: 'Beranda', defaultIcon: 'LayoutGrid' },
-  { id: 'StockLogs', label: 'Stok Log', defaultIcon: 'ArrowLeftRight' },
-  { id: 'Favorites', label: 'Keranjang', defaultIcon: 'ShoppingCart', hasBadge: false },
-  { id: 'Warehouse', label: 'Gudang', defaultIcon: 'Boxes' },
-  { id: 'Profile', label: 'Profil/About', defaultIcon: 'UserCheck' },
+  { id: 'StockLogs', label: 'Berlangsung', defaultIcon: 'Hourglass' },
+  { id: 'Warehouse', label: 'Galeri', defaultIcon: 'Images' },
+  { id: 'Profile', label: 'Profil', defaultIcon: 'UserCheck' },
 ]
 
 /**
- * BottomNav — Bottom Navigation Bar utama (5 menu).
- * Mendukung kustomisasi ikon lewat Mode Admin (pilih ikon Lucide atau upload gambar)
- * maupun edit langsung pada BOTTOM_TABS di file ini.
+ * BottomNav — Bottom Navigation Bar 4 tab utama (Beranda, Berlangsung, Galeri, Profil).
  */
 export default function BottomNav({ activeTab, onSelectTab }) {
-  const { favorites } = useFavorites()
-  const favCount = favorites ? favorites.length : 0
   const [navIcons, setNavIcons] = useState(
     () => readCachedSettings().navIcons || {},
   )
@@ -87,7 +83,7 @@ export default function BottomNav({ activeTab, onSelectTab }) {
           const IconComponent =
             (!isImageIcon && customVal && NAV_ICON_CATALOG[customVal]) ||
             NAV_ICON_CATALOG[item.defaultIcon] ||
-            Cpu
+            LayoutGrid
           const isActive = activeTab === item.id
 
           return (
@@ -107,9 +103,6 @@ export default function BottomNav({ activeTab, onSelectTab }) {
                   />
                 ) : (
                   <IconComponent size={20} strokeWidth={isActive ? 2.4 : 1.9} />
-                )}
-                {item.hasBadge && favCount > 0 && (
-                  <span className="bottom-nav__badge">{favCount}</span>
                 )}
               </div>
               <span className="bottom-nav__label">{item.label}</span>

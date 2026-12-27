@@ -84,6 +84,7 @@ router.get("/list", async (req, res) => {
         description: dbMeta
           ? dbMeta.description || file.description
           : file.description,
+        status: dbMeta ? dbMeta.status || file.status : file.status || "completed",
         url: `${protocol}://${host}/api/media/${file.id}`,
       };
     });
@@ -120,6 +121,7 @@ router.post("/upload", requireAdmin, async (req, res) => {
       workTime,
       location,
       duration,
+      status,
     } = req.body || {};
     const { mimeType, ext, buffer } = parseDataUrl(dataUrl);
 
@@ -134,6 +136,7 @@ router.post("/upload", requireAdmin, async (req, res) => {
       workTime,
       location,
       duration,
+      status,
     });
 
     await ActivityModel.upsert(uploaded.fileId, {
@@ -143,6 +146,7 @@ router.post("/upload", requireAdmin, async (req, res) => {
       location: uploaded.location,
       duration: uploaded.duration,
       description: uploaded.description,
+      status: uploaded.status,
     }).catch((e) =>
       console.warn("[Media Upload] Skip DB metadata save:", e.message)
     );
@@ -180,7 +184,7 @@ router.patch("/:fileId", requireAdmin, async (req, res) => {
       return res.status(400).json({ error: "Format fileId tidak valid." });
     }
 
-    const { workDate, workTime, location, duration, description } =
+    const { workDate, workTime, location, duration, description, status } =
       req.body || {};
 
     const updatedDrive = await updateFileMetadataInDrive(fileId, {
@@ -189,6 +193,7 @@ router.patch("/:fileId", requireAdmin, async (req, res) => {
       location,
       duration,
       description,
+      status,
     });
 
     await ActivityModel.upsert(fileId, {
@@ -198,6 +203,7 @@ router.patch("/:fileId", requireAdmin, async (req, res) => {
       location: updatedDrive.location,
       duration: updatedDrive.duration,
       description: updatedDrive.description,
+      status: updatedDrive.status,
     }).catch((e) =>
       console.warn("[Media Patch] Skip DB metadata save:", e.message)
     );

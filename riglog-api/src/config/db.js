@@ -48,9 +48,12 @@ export async function ensurePostgresReady() {
         location text DEFAULT '',
         duration text DEFAULT '',
         description text DEFAULT '',
+        status text DEFAULT 'completed',
         created_at timestamptz DEFAULT now(),
         updated_at timestamptz DEFAULT now()
       );
+
+      ALTER TABLE work_activities ADD COLUMN IF NOT EXISTS status text DEFAULT 'completed';
     `);
   })().catch((err) => {
     initPromise = null;

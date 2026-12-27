@@ -150,6 +150,13 @@ const clipAppProp = (val, maxBytes = 90) => {
   return out;
 };
 
+const normalizeActivityStatus = (val) => {
+  const s = String(val || "").trim().toLowerCase();
+  return s === "ongoing" || s === "berlangsung" || s === "in_progress"
+    ? "ongoing"
+    : "completed";
+};
+
 export const uploadBufferToDrive = async ({
   buffer,
   filename,
@@ -161,6 +168,7 @@ export const uploadBufferToDrive = async ({
   workTime,
   location,
   duration,
+  status,
 }) => {
   const drive = getDriveClient();
   const targetFolderId = await ensureSubfolderPath(folderPath);
@@ -180,6 +188,7 @@ export const uploadBufferToDrive = async ({
     typeof location === "string" ? location.trim() : "";
   const cleanDuration =
     typeof duration === "string" ? duration.trim() : "";
+  const cleanStatus = normalizeActivityStatus(status);
 
   const requestBody = {
     name: finalName,
@@ -190,6 +199,7 @@ export const uploadBufferToDrive = async ({
       workTime: clipAppProp(cleanWorkTime),
       location: clipAppProp(cleanLocation),
       duration: clipAppProp(cleanDuration),
+      status: cleanStatus,
     },
   };
 
@@ -214,6 +224,7 @@ export const uploadBufferToDrive = async ({
     workTime: file.appProperties?.workTime || cleanWorkTime,
     location: cleanLocation || file.appProperties?.location || "",
     duration: cleanDuration || file.appProperties?.duration || "",
+    status: normalizeActivityStatus(file.appProperties?.status || cleanStatus),
     webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
     createdTime: file.createdTime,
   };
@@ -221,7 +232,7 @@ export const uploadBufferToDrive = async ({
 
 export const updateFileMetadataInDrive = async (
   fileId,
-  { description, workDate, workTime, location, duration } = {}
+  { description, workDate, workTime, location, duration, status } = {}
 ) => {
   const drive = getDriveClient();
 
@@ -234,6 +245,7 @@ export const updateFileMetadataInDrive = async (
     typeof location === "string" ? location.trim() : "";
   const cleanDuration =
     typeof duration === "string" ? duration.trim() : "";
+  const cleanStatus = normalizeActivityStatus(status);
 
   const response = await drive.files.update({
     fileId,
@@ -244,6 +256,7 @@ export const updateFileMetadataInDrive = async (
         workTime: clipAppProp(cleanWorkTime),
         location: clipAppProp(cleanLocation),
         duration: clipAppProp(cleanDuration),
+        status: cleanStatus,
       },
     },
     fields:
@@ -261,6 +274,7 @@ export const updateFileMetadataInDrive = async (
     workTime: cleanWorkTime || file.appProperties?.workTime || "",
     location: cleanLocation || file.appProperties?.location || "",
     duration: cleanDuration || file.appProperties?.duration || "",
+    status: normalizeActivityStatus(cleanStatus || file.appProperties?.status),
     createdTime: file.createdTime,
     modifiedTime: file.modifiedTime,
     webViewLink: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
@@ -328,6 +342,7 @@ export const listFilesInDriveFolder = async ({ pageSize = 100 } = {}) => {
       workTime: f.appProperties?.workTime || "",
       location: f.appProperties?.location || "",
       duration: f.appProperties?.duration || "",
+      status: normalizeActivityStatus(f.appProperties?.status),
       createdTime: f.createdTime,
       modifiedTime: f.modifiedTime,
       webViewLink: f.webViewLink || `https://drive.google.com/file/d/${f.id}/view`,

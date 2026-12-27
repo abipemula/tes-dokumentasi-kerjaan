@@ -80,3 +80,27 @@ DOKUMENTASI PERUBAHAN (CHANGELOG) - APLIKASI DOKUMENTASI KERJA
   * Menampilkan badge Tanggal, Jam, Lokasi, dan Durasi Pengerjaan di kartu
     Galeri Gudang, Highlight Beranda, serta pencarian.
 ================================================================================
+
+[2026-12-27 22:25 WIB] Konsep Katalog Olshop Ringan, Pop-up Detail Scrollable, & Navigasi History
+--------------------------------------------------------------------------------
+- Struktur 4 Tab Utama (`BottomNav.jsx`):
+  * Beranda (paling kiri): Menampilkan Pengerjaan Selesai + Highlight Acak 3 Foto
+    + CRUD penuh saat Mode Admin aktif (Mode User hanya melihat).
+  * Berlangsung (menggantikan Stok Log): Menampilkan Pengerjaan Berlangsung
+    (`status: 'ongoing'`) dengan CRUD Mode Admin & tombol 1-klik Tandai Selesai.
+  * Galeri (menggantikan Gudang): Riwayat Dokumentasi lengkap (filter Semua /
+    Selesai / Berlangsung, urut terbaru ke terlama).
+  * Keranjang dihapus sepenuhnya (`FavoritesPage.jsx` dihapus).
+- Pop-up Detail Bergaya Olshop (`ActivityDetailModal.jsx`):
+  * Mengklik kartu kegiatan membuka pop-up scrollable (bukan halaman terpisah)
+    berisi foto + highlight rincian pengerjaan (Status, Tanggal, Jam, Lokasi,
+    Durasi Pengerjaan, Deskripsi, info arsip Google Drive, dan aksi Admin).
+- Navigasi History Desktop & Mobile (`App.jsx`):
+  * Mendukung `Alt + Panah Kiri/Kanan` di desktop dan tombol Back bawaan HP
+    untuk kembali ke tab/pop-up yang diklik sebelumnya (History API + popstate).
+  * Klik logo kiri atas langsung mengarah ke Beranda dan menghapus seluruh
+    riwayat navigasi pada desktop maupun mobile.
+- Backend & Database (`db.js`, `activityModel.js`, `driveService.js`, `mediaRoutes.js`):
+  * Menambahkan kolom & metadata `status` (`completed` / `ongoing`) pada tabel
+    `work_activities` di Neon DB dan `appProperties` Google Drive.
+================================================================================

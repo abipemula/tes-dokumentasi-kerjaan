@@ -1,19 +1,17 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import {
   Images,
   ShieldCheck,
   Lock,
-  ArrowRight,
   Shuffle,
-  Calendar,
-  Clock,
-  MapPin,
-  Timer,
   Loader,
-  ExternalLink,
-  X,
+  Plus,
+  RefreshCw,
+  Search,
+  CheckCircle2,
+  ArrowRight,
 } from 'lucide-react'
-import uploadService from '../services/uploadService'
+import ActivityCard from '../components/activity/ActivityCard'
 
 const pickRandomPhotos = (list, count = 3) => {
   const copy = [...list]
@@ -24,53 +22,76 @@ const pickRandomPhotos = (list, count = 3) => {
   return copy.slice(0, count)
 }
 
-const formatWorkDate = (dateStr) => {
-  if (!dateStr) return ''
-  const parsed = new Date(`${dateStr}T00:00:00`)
-  if (Number.isNaN(parsed.getTime())) return dateStr
-  return new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(parsed)
-}
-
 /**
- * CatalogPage (Beranda) — Menampilkan 3 Highlight Foto Acak dari folder Google Drive
- * serta pintasan cepat menuju Galeri Gudang dan Mode Admin.
+ * CatalogPage (Beranda — Tab Paling Kiri):
+ * Menampilkan dokumentasi pengerjaan yang SUDAH SELESAI bergaya katalog olshop ringan,
+ * lengkap dengan Highlight Acak 3 Foto dan CRUD langsung saat Mode Admin aktif.
+ * Mode user hanya melihat; klik kartu membuka pop-up rincian pengerjaan yang bisa di-scroll.
  */
-export default function CatalogPage({ onNavigate, isAdmin = false }) {
-  const [allPhotos, setAllPhotos] = useState([])
-  const [highlights, setHighlights] = useState([])
-  const [folderName, setFolderName] = useState('Dokum Alat')
-  const [loading, setLoading] = useState(true)
-  const [previewPhoto, setPreviewPhoto] = useState(null)
+export default function CatalogPage({
+  items = [],
+  folderName = 'Dokum Alat',
+  loading = false,
+  isAdmin = false,
+  onRefresh,
+  onNavigate,
+  onSelectItem,
+  onOpenCreate,
+  onEditItem,
+  onDeleteItem,
+}) {
+  const [search, setSearch] = useState('')
+  const [highlightIds, setHighlightIds] = useState([])
 
-  const loadHighlights = useCallback(async () => {
-    try {
-      setLoading(true)
-      const res = await uploadService.listDriveFiles(100)
-      if (res?.success && Array.isArray(res.data)) {
-        const images = res.data.filter((f) =>
-          (f.mimeType || '').startsWith('image/'),
-        )
-        setAllPhotos(images)
-        setHighlights(pickRandomPhotos(images, 3))
-        if (res.folder?.name) setFolderName(res.folder.name)
-      }
-    } catch {
-      // tetap tampilkan beranda meski offline
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  // Beranda fokus menampilkan pengerjaan yang sudah selesai
+  const completedItems = useMemo(
+    () =>
+      items
+        .filter((f) => f.status !== 'ongoing')
+        .sort((a, b) => new Date(b.createdTime || 0) - new Date(a.createdTime || 0)),
+    [items],
+  )
 
+  const completedImages = useMemo(
+    () =>
+      completedItems.filter((f) => (f.mimeType || '').startsWith('image/')),
+    [completedItems],
+  )
+
+  // Inisialisasi 3 highlight acak sekali saat daftar foto masuk / berubah
   useEffect(() => {
-    loadHighlights()
-  }, [loadHighlights])
+    setHighlightIds((prev) => {
+      const validPrev = prev.filter((id) =>
+        completedImages.some((img) => img.id === id),
+      )
+      if (validPrev.length === Math.min(3, completedImages.length) && validPrev.length > 0) {
+        return validPrev
+      }
+      return pickRandomPhotos(completedImages, 3).map((i) => i.id)
+    })
+  }, [completedImages])
+
+  const highlights = useMemo(() => {
+    const map = new Map(completedImages.map((img) => [img.id, img]))
+    return highlightIds.map((id) => map.get(id)).filter(Boolean)
+  }, [completedImages, highlightIds])
+
+  const filteredCompleted = useMemo(() => {
+    if (!search.trim()) return completedItems
+    const q = search.toLowerCase()
+    return completedItems.filter(
+      (f) =>
+        (f.name || '').toLowerCase().includes(q) ||
+        (f.description || '').toLowerCase().includes(q) ||
+        (f.location || '').toLowerCase().includes(q) ||
+        (f.duration || '').toLowerCase().includes(q) ||
+        (f.workDate || '').toLowerCase().includes(q) ||
+        (f.workTime || '').toLowerCase().includes(q),
+    )
+  }, [completedItems, search])
 
   const handleReshuffle = () => {
-    setHighlights(pickRandomPhotos(allPhotos, 3))
+    setHighlightIds(pickRandomPhotos(completedImages, 3).map((i) => i.id))
   }
 
   return (
@@ -85,7 +106,7 @@ export default function CatalogPage({ onNavigate, isAdmin = false }) {
                     size={13}
                     style={{ verticalAlign: 'middle', marginRight: '4px' }}
                   />
-                  Mode Admin Aktif
+                  Mode Admin Aktif · {folderName}
                 </>
               ) : (
                 <>
@@ -93,202 +114,143 @@ export default function CatalogPage({ onNavigate, isAdmin = false }) {
                     size={13}
                     style={{ verticalAlign: 'middle', marginRight: '4px' }}
                   />
-                  Mode Pengunjung
+                  Mode Pengunjung · {folderName}
                 </>
               )}
             </span>
-            <h1 className="display">Beranda</h1>
+            <h1 className="display">Pengerjaan Selesai</h1>
             <p className="lede">
-              Ringkasan dokumentasi foto pekerjaan dari folder Google Drive{' '}
-              <strong>{folderName}</strong>.
+              Dokumentasi pekerjaan yang telah selesai dikerjakan. Klik kartu untuk melihat highlight rincian pengerjaan.
             </p>
           </div>
-        </div>
 
-        <div
-          style={{
-            marginTop: '18px',
-            display: 'flex',
-            gap: '10px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => onNavigate && onNavigate('Warehouse')}
-          >
-            <Images size={16} /> Buka Semua Foto ({allPhotos.length}){' '}
-            <ArrowRight size={15} />
-          </button>
-
-          {!isAdmin && (
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="btn btn--outline"
-              onClick={() => onNavigate && onNavigate('Profile')}
+              className="btn btn--outline btn--sm"
+              onClick={onRefresh}
+              disabled={loading}
             >
-              <Lock size={15} /> Login Mode Admin
+              <RefreshCw size={15} className={loading ? 'spin' : ''} /> Muat Ulang
             </button>
-          )}
+
+            {isAdmin && (
+              <button
+                type="button"
+                className="btn btn--primary btn--sm"
+                onClick={() => onOpenCreate && onOpenCreate('completed')}
+              >
+                <Plus size={15} /> Tambah Pengerjaan
+              </button>
+            )}
+          </div>
         </div>
       </section>
 
       {/* Highlight Acak 3 Foto */}
-      <section style={{ marginTop: '24px' }}>
+      {!loading && highlights.length > 0 && (
+        <section style={{ marginTop: '22px' }}>
+          <div className="list-head">
+            <h2 className="highlight-heading">
+              <Images size={19} /> Highlight Dokumentasi (Acak)
+            </h2>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              {completedImages.length > 3 && (
+                <button
+                  type="button"
+                  className="btn btn--outline btn--sm"
+                  onClick={handleReshuffle}
+                >
+                  <Shuffle size={14} /> Acak Ulang
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn--outline btn--sm"
+                onClick={() => onNavigate && onNavigate('Warehouse')}
+              >
+                Semua Galeri <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="beranda-highlight-grid">
+            {highlights.map((item) => (
+              <ActivityCard
+                key={`hl-${item.id}`}
+                item={item}
+                isAdmin={isAdmin}
+                onSelect={onSelectItem}
+                onEdit={onEditItem}
+                onDelete={onDeleteItem}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Pencarian & Daftar Pengerjaan Selesai (Gaya Olshop) */}
+      <section style={{ marginTop: '26px' }}>
         <div className="list-head">
           <h2 className="highlight-heading">
-            <Images size={19} /> Highlight Dokumentasi (Acak)
+            <CheckCircle2 size={18} /> Daftar Pengerjaan Selesai ({filteredCompleted.length})
           </h2>
-          {allPhotos.length > 3 && (
-            <button
-              type="button"
-              className="btn btn--outline btn--sm"
-              onClick={handleReshuffle}
-            >
-              <Shuffle size={14} /> Acak Ulang
-            </button>
-          )}
+          <span className="count">Terbaru → Terlama</span>
         </div>
 
-        {loading && (
+        <div className="adv-filter" style={{ marginBottom: '16px' }}>
+          <div className="adv-filter__search">
+            <Search size={16} className="adv-filter__icon" />
+            <input
+              id="beranda-search"
+              name="search"
+              type="search"
+              placeholder="Cari berdasarkan lokasi, deskripsi, durasi, tanggal, atau jam…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="adv-filter__input"
+            />
+          </div>
+        </div>
+
+        {loading && completedItems.length === 0 && (
           <div className="state-box">
             <Loader size={26} className="spin" />
-            <p>Memuat highlight foto dari Google Drive…</p>
+            <p>Memuat dokumentasi pengerjaan selesai…</p>
           </div>
         )}
 
-        {!loading && highlights.length === 0 && (
+        {!loading && filteredCompleted.length === 0 && (
           <div className="state-box">
             <Images size={34} stroke="var(--steel)" />
-            <h3>Belum ada foto dokumentasi</h3>
+            <h3>
+              {search
+                ? 'Tidak ada pengerjaan selesai yang cocok'
+                : 'Belum ada dokumentasi pengerjaan selesai'}
+            </h3>
             <p className="lede">
-              Buka halaman <strong>Gudang</strong> untuk mengunggah foto pertama ke Google Drive.
+              {isAdmin
+                ? 'Klik tombol "Tambah Pengerjaan" di atas untuk menambahkan dokumentasi baru.'
+                : 'Dokumentasi pengerjaan yang selesai akan tampil di sini.'}
             </p>
           </div>
         )}
 
-        {!loading && highlights.length > 0 && (
-          <div className="beranda-highlight-grid">
-            {highlights.map((photo) => (
-              <article key={photo.id} className="drive-photo-card">
-                <button
-                  type="button"
-                  className="drive-photo-card__media"
-                  onClick={() => setPreviewPhoto(photo)}
-                  title={`Lihat foto ${photo.name}`}
-                >
-                  <img
-                    src={photo.url}
-                    alt={photo.description || photo.name}
-                    loading="lazy"
-                    className="drive-photo-card__img"
-                  />
-                </button>
-                <div className="drive-photo-card__body">
-                  <div className="drive-card-badges">
-                    {photo.workDate && (
-                      <span className="drive-work-date-pill">
-                        <Calendar size={11} /> {formatWorkDate(photo.workDate)}
-                      </span>
-                    )}
-                    {photo.workTime && (
-                      <span className="drive-time-pill">
-                        <Clock size={11} /> {photo.workTime}
-                      </span>
-                    )}
-                  </div>
-                  <div className="drive-photo-card__name" title={photo.name}>
-                    {photo.description || photo.name}
-                  </div>
-                  {(photo.location || photo.duration) && (
-                    <div className="drive-activity-meta-list">
-                      {photo.location && (
-                        <div className="drive-activity-meta-item" title={photo.location}>
-                          <MapPin size={12} />
-                          <span>{photo.location}</span>
-                        </div>
-                      )}
-                      {photo.duration && (
-                        <div className="drive-activity-meta-item" title={photo.duration}>
-                          <Timer size={12} />
-                          <span>Durasi: {photo.duration}</span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {photo.description && (
-                    <div className="drive-photo-card__subname" title={photo.name}>
-                      {photo.name}
-                    </div>
-                  )}
-                </div>
-              </article>
+        {filteredCompleted.length > 0 && (
+          <div className="drive-gallery-grid">
+            {filteredCompleted.map((item) => (
+              <ActivityCard
+                key={item.id}
+                item={item}
+                isAdmin={isAdmin}
+                onSelect={onSelectItem}
+                onEdit={onEditItem}
+                onDelete={onDeleteItem}
+              />
             ))}
           </div>
         )}
       </section>
-
-      {/* Lightbox Pratinjau Foto di Beranda */}
-      {previewPhoto && (
-        <div
-          className="drive-lightbox-backdrop"
-          onClick={() => setPreviewPhoto(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Pratinjau ${previewPhoto.name}`}
-        >
-          <div
-            className="drive-lightbox-box"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="drive-lightbox-head">
-              <div className="drive-lightbox-title-wrap">
-                <strong className="drive-lightbox-title">
-                  {previewPhoto.description || previewPhoto.name}
-                </strong>
-                <span className="drive-lightbox-sub">
-                  {previewPhoto.workDate
-                    ? `Tanggal: ${formatWorkDate(previewPhoto.workDate)}`
-                    : ''}
-                  {previewPhoto.workTime ? ` · Jam: ${previewPhoto.workTime}` : ''}
-                  {previewPhoto.location ? ` · Lokasi: ${previewPhoto.location}` : ''}
-                  {previewPhoto.duration ? ` · Durasi: ${previewPhoto.duration}` : ''}
-                  {!previewPhoto.workTime && !previewPhoto.location && !previewPhoto.duration
-                    ? ` · ${previewPhoto.name}`
-                    : ''}
-                </span>
-              </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <a
-                  href={previewPhoto.webViewLink}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn--outline btn--sm"
-                >
-                  <ExternalLink size={14} /> Buka Drive
-                </a>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => setPreviewPhoto(null)}
-                  aria-label="Tutup pratinjau"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-
-            <div className="drive-lightbox-stage">
-              <img
-                src={previewPhoto.url}
-                alt={previewPhoto.description || previewPhoto.name}
-                className="drive-lightbox-img"
-              />
-            </div>
-          </div>
-        </div>
-      )}
     </>
   )
 }

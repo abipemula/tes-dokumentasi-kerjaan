@@ -73,6 +73,7 @@ app.post("/api/upload", requireAdmin, async (req, res) => {
       workTime,
       location,
       duration,
+      status,
     } = req.body || {};
     if (!dataUrl || typeof dataUrl !== "string") {
       return res.status(400).json({ error: "Field dataUrl wajib diisi." });
@@ -91,6 +92,7 @@ app.post("/api/upload", requireAdmin, async (req, res) => {
         workTime,
         location,
         duration,
+        status,
       });
 
       await ActivityModel.upsert(uploaded.fileId, {
@@ -100,6 +102,7 @@ app.post("/api/upload", requireAdmin, async (req, res) => {
         location: uploaded.location,
         duration: uploaded.duration,
         description: uploaded.description,
+        status: uploaded.status,
       }).catch((e) =>
         console.warn("[Upload] Skip DB metadata save:", e.message)
       );

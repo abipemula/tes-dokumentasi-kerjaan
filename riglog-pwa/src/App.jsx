@@ -1,15 +1,19 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { CheckCircle2, AlertCircle } from 'lucide-react'
 import Header from './components/Header.jsx'
 import BottomNav from './components/BottomNav.jsx'
 import Footer from './components/Footer.jsx'
 import CatalogPage from './pages/CatalogPage.jsx'
 import StockLogsPage from './pages/StockLogsPage.jsx'
-import FavoritesPage from './pages/FavoritesPage.jsx'
 import WarehousePage from './pages/WarehousePage.jsx'
 import ProfilePage from './pages/ProfilePage.jsx'
 import PWABadge from './components/PWABadge.jsx'
 import SplashScreen from './components/common/SplashScreen.jsx'
+import ActivityDetailModal from './components/activity/ActivityDetailModal.jsx'
+import ActivityFormModal from './components/activity/ActivityFormModal.jsx'
+import ConfirmModal from './components/modals/ConfirmModal.jsx'
 import authService from './services/authService.js'
+import uploadService from './services/uploadService.js'
 import {
   hydrateOfflineStore,
   getPendingSyncCount,
@@ -17,11 +21,78 @@ import {
 } from './services/offlineSyncService.js'
 import './App.css'
 
+const VALID_TABS = new Set(['Catalog', 'StockLogs', 'Warehouse', 'Profile'])
+const TAB_HASH = {
+  Catalog: '#beranda',
+  StockLogs: '#berlangsung',
+  Warehouse: '#galeri',
+  Profile: '#profil',
+}
+
 function App() {
   const [showSplash, setShowSplash] = useState(true)
   const [tab, setTab] = useState('Catalog')
+  const [detailItemId, setDetailItemId] = useState(null)
   const [isAdmin, setIsAdmin] = useState(() => authService.isLoggedIn())
-  const [uploadSignal, setUploadSignal] = useState(0)
+
+  // State terpusat untuk semua foto kegiatan (berbagi antar Beranda, Berlangsung, Galeri agar instan & enteng)
+  const [activities, setActivities] = useState([])
+  const [folderName, setFolderName] = useState('Dokum Alat')
+  const [loadingActivities, setLoadingActivities] = useState(true)
+  const [toast, setToast] = useState({ type: '', message: '' })
+
+  // Modal CRUD (Create / Edit / Delete / Toggle Status)
+  const [formModal, setFormModal] = useState({
+    open: false,
+    mode: 'create',
+    defaultStatus: 'completed',
+    item: null,
+  })
+  const [submittingForm, setSubmittingForm] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const [togglingStatus, setTogglingStatus] = useState(false)
+
+  // Riwayat navigasi sinkron untuk Desktop (Alt + Kiri/Kanan) & Mobile (Tombol Kembali)
+  const navStackRef = useRef([{ tab: 'Catalog', detailItemId: null, navIndex: 0, epoch: 1 }])
+  const navIndexRef = useRef(0)
+  const epochRef = useRef(1)
+  const resettingHistoryRef = useRef(false)
+  const formOpenRef = useRef(false)
+
+  useEffect(() => {
+    formOpenRef.current = formModal.open
+  }, [formModal.open])
+
+  const showNotice = useCallback((message, type = 'success') => {
+    setToast({ type, message })
+    setTimeout(() => {
+      setToast((curr) => (curr.message === message ? { type: '', message: '' } : curr))
+    }, 4000)
+  }, [])
+
+  const fetchActivities = useCallback(async () => {
+    try {
+      setLoadingActivities(true)
+      const res = await uploadService.listDriveFiles(100)
+      if (res?.success) {
+        const sorted = (Array.isArray(res.data) ? res.data : []).sort(
+          (a, b) => new Date(b.createdTime || 0) - new Date(a.createdTime || 0),
+        )
+        setActivities(sorted)
+        if (res.folder?.name) setFolderName(res.folder.name)
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal memuat foto dari Google Drive.', 'error')
+    } finally {
+      setLoadingActivities(false)
+    }
+  }, [showNotice])
+
+  useEffect(() => {
+    fetchActivities()
+  }, [fetchActivities])
 
   useEffect(() => {
     const syncAuth = () => setIsAdmin(authService.isLoggedIn())
@@ -70,9 +141,319 @@ function App() {
     }
   }, [])
 
-  const handleNavigate = (target) => {
-    setTab(target)
+  // Inisialisasi Browser History API + Listener popstate (Tombol Back HP & Browser) + Alt+Kiri/Kanan Desktop
+  useEffect(() => {
+    const rootEntry = {
+      tab: 'Catalog',
+      detailItemId: null,
+      navIndex: 0,
+      epoch: epochRef.current,
+    }
+    navStackRef.current = [rootEntry]
+    navIndexRef.current = 0
+    window.history.replaceState(rootEntry, '', TAB_HASH.Catalog)
+
+    const handlePopState = (event) => {
+      if (resettingHistoryRef.current) {
+        resettingHistoryRef.current = false
+        const freshRoot = {
+          tab: 'Catalog',
+          detailItemId: null,
+          navIndex: 0,
+          epoch: epochRef.current,
+        }
+        navStackRef.current = [freshRoot]
+        navIndexRef.current = 0
+        window.history.replaceState(freshRoot, '', TAB_HASH.Catalog)
+        setTab('Catalog')
+        setDetailItemId(null)
+        return
+      }
+
+      const state = event.state
+      if (
+        state &&
+        state.epoch === epochRef.current &&
+        VALID_TABS.has(state.tab)
+      ) {
+        const idx = typeof state.navIndex === 'number' ? state.navIndex : 0
+        navIndexRef.current = idx
+        setTab(state.tab)
+        setDetailItemId(state.detailItemId || null)
+        return
+      }
+
+      // Jika riwayat lama (sebelum reset logo), paksa tetap di Beranda tanpa riwayat lama
+      const fallbackRoot = {
+        tab: 'Catalog',
+        detailItemId: null,
+        navIndex: 0,
+        epoch: epochRef.current,
+      }
+      navStackRef.current = [fallbackRoot]
+      navIndexRef.current = 0
+      window.history.replaceState(fallbackRoot, '', TAB_HASH.Catalog)
+      setTab('Catalog')
+      setDetailItemId(null)
+    }
+
+    const handleKeyDown = (e) => {
+      if (formOpenRef.current) return
+      if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault()
+        if (navIndexRef.current > 0) {
+          window.history.back()
+        }
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault()
+        if (navIndexRef.current < navStackRef.current.length - 1) {
+          window.history.forward()
+        }
+      }
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      window.removeEventListener('popstate', handlePopState)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [])
+
+  // Push entry baru ke riwayat navigasi (dipakai saat pindah tab atau buka pop-up detail)
+  const pushNavState = useCallback((nextTab, nextDetailId = null, shouldScrollTop = true) => {
+    const safeTab = VALID_TABS.has(nextTab) ? nextTab : 'Catalog'
+    const curr = navStackRef.current[navIndexRef.current]
+    if (
+      curr &&
+      curr.tab === safeTab &&
+      (curr.detailItemId || null) === (nextDetailId || null)
+    ) {
+      if (shouldScrollTop) window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+
+    const trimmed = navStackRef.current.slice(0, navIndexRef.current + 1)
+    const nextIndex = trimmed.length
+    const entry = {
+      tab: safeTab,
+      detailItemId: nextDetailId || null,
+      navIndex: nextIndex,
+      epoch: epochRef.current,
+    }
+    trimmed.push(entry)
+    navStackRef.current = trimmed
+    navIndexRef.current = nextIndex
+
+    const hash = nextDetailId
+      ? `${TAB_HASH[safeTab]}/detail/${nextDetailId}`
+      : TAB_HASH[safeTab]
+    window.history.pushState(entry, '', hash)
+
+    setTab(safeTab)
+    setDetailItemId(nextDetailId || null)
+    if (shouldScrollTop) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }, [])
+
+  const handleNavigateTab = useCallback(
+    (targetTab) => {
+      pushNavState(targetTab, null, true)
+    },
+    [pushNavState],
+  )
+
+  const handleOpenDetail = useCallback(
+    (item) => {
+      if (!item?.id) return
+      pushNavState(tab, item.id, false)
+    },
+    [pushNavState, tab],
+  )
+
+  const handleCloseDetail = useCallback(() => {
+    const curr = navStackRef.current[navIndexRef.current]
+    if (curr?.detailItemId && navIndexRef.current > 0) {
+      window.history.back()
+    } else {
+      setDetailItemId(null)
+    }
+  }, [])
+
+  // Klik Logo kiri atas -> langsung ke Beranda & HAPUS seluruh riwayat navigasi (Desktop & Mobile)
+  const handleLogoResetHome = useCallback(() => {
+    const stepsBack = navIndexRef.current
+    epochRef.current += 1
+    const freshRoot = {
+      tab: 'Catalog',
+      detailItemId: null,
+      navIndex: 0,
+      epoch: epochRef.current,
+    }
+    navStackRef.current = [freshRoot]
+    navIndexRef.current = 0
+
+    setTab('Catalog')
+    setDetailItemId(null)
+    setFormModal((f) => ({ ...f, open: false }))
     window.scrollTo({ top: 0, behavior: 'smooth' })
+
+    if (stepsBack > 0) {
+      resettingHistoryRef.current = true
+      window.history.go(-stepsBack)
+    } else {
+      window.history.replaceState(freshRoot, '', TAB_HASH.Catalog)
+    }
+  }, [])
+
+  const activeDetailItem = useMemo(
+    () => activities.find((a) => a.id === detailItemId) || null,
+    [activities, detailItemId],
+  )
+
+  // CRUD Handlers
+  const handleOpenCreate = useCallback(
+    (defaultStatus = 'completed') => {
+      if (!isAdmin) return
+      setFormModal({
+        open: true,
+        mode: 'create',
+        defaultStatus,
+        item: null,
+      })
+    },
+    [isAdmin],
+  )
+
+  const handleOpenEdit = useCallback(
+    (item) => {
+      if (!isAdmin || !item) return
+      setFormModal({
+        open: true,
+        mode: 'edit',
+        defaultStatus: item.status === 'ongoing' ? 'ongoing' : 'completed',
+        item,
+      })
+    },
+    [isAdmin],
+  )
+
+  const handleCreateActivity = async (selectedFiles, payload) => {
+    if (!isAdmin || !selectedFiles.length) return
+    setSubmittingForm(true)
+    let successCount = 0
+    let failCount = 0
+
+    for (let i = 0; i < selectedFiles.length; i++) {
+      setUploadProgress(`Mengunggah ${i + 1} / ${selectedFiles.length} foto…`)
+      try {
+        const res = await uploadService.uploadImage(selectedFiles[i], payload)
+        if (res?.success && !res?.offline) {
+          successCount++
+        } else {
+          failCount++
+        }
+      } catch {
+        failCount++
+      }
+    }
+
+    setSubmittingForm(false)
+    setUploadProgress('')
+
+    if (successCount > 0) {
+      setFormModal((f) => ({ ...f, open: false }))
+      showNotice(
+        `${successCount} foto kegiatan berhasil disimpan${failCount > 0 ? ` (${failCount} gagal)` : ''}.`,
+        'success',
+      )
+      fetchActivities()
+    } else {
+      showNotice('Gagal mengunggah foto. Pastikan koneksi & login Admin aktif.', 'error')
+    }
+  }
+
+  const handleEditActivity = async (fileId, payload) => {
+    if (!isAdmin || !fileId) return
+    try {
+      setSubmittingForm(true)
+      const res = await uploadService.updateDriveFile(fileId, payload)
+      if (res?.success && res?.data) {
+        setActivities((prev) =>
+          prev.map((item) =>
+            item.id === fileId
+              ? {
+                  ...item,
+                  workDate: res.data.workDate,
+                  workTime: res.data.workTime,
+                  location: res.data.location,
+                  duration: res.data.duration,
+                  description: res.data.description,
+                  status: res.data.status,
+                }
+              : item,
+          ),
+        )
+        setFormModal((f) => ({ ...f, open: false }))
+        showNotice('Data kegiatan berhasil diperbarui!', 'success')
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal memperbarui data kegiatan.', 'error')
+    } finally {
+      setSubmittingForm(false)
+    }
+  }
+
+  const handleToggleStatus = async (item) => {
+    if (!isAdmin || !item) return
+    const nextStatus = item.status === 'ongoing' ? 'completed' : 'ongoing'
+    try {
+      setTogglingStatus(true)
+      const res = await uploadService.updateDriveFile(item.id, {
+        workDate: item.workDate || '',
+        workTime: item.workTime || '',
+        location: item.location || '',
+        duration: item.duration || '',
+        description: item.description || '',
+        status: nextStatus,
+      })
+      if (res?.success && res?.data) {
+        setActivities((prev) =>
+          prev.map((it) =>
+            it.id === item.id ? { ...it, status: res.data.status } : it,
+          ),
+        )
+        showNotice(
+          nextStatus === 'completed'
+            ? 'Pengerjaan ditandai Selesai (pindah ke Beranda).'
+            : 'Pengerjaan dipindah ke Berlangsung.',
+          'success',
+        )
+      }
+    } catch (err) {
+      showNotice(err.message || 'Gagal mengubah status pengerjaan.', 'error')
+    } finally {
+      setTogglingStatus(false)
+    }
+  }
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !isAdmin) return
+    try {
+      setDeleting(true)
+      await uploadService.deleteDriveFile(deleteTarget.id)
+      setActivities((prev) => prev.filter((f) => f.id !== deleteTarget.id))
+      if (detailItemId === deleteTarget.id) {
+        handleCloseDetail()
+      }
+      showNotice(`Foto "${deleteTarget.name}" berhasil dihapus.`, 'success')
+      setDeleteTarget(null)
+    } catch (err) {
+      showNotice(err.message || 'Gagal menghapus foto.', 'error')
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
@@ -81,32 +462,75 @@ function App() {
 
       <Header
         isAdmin={isAdmin}
-        onGoHome={() => handleNavigate('Catalog')}
-        onGoProfile={() => handleNavigate('Profile')}
+        onGoHome={handleLogoResetHome}
+        onGoProfile={() => handleNavigateTab('Profile')}
         onLogoutAdmin={() => {
           authService.logout()
           setIsAdmin(false)
+          setFormModal((f) => ({ ...f, open: false }))
         }}
-        onNavigateUpload={() => {
-          setUploadSignal((s) => s + 1)
-          handleNavigate('Warehouse')
-        }}
+        onNavigateUpload={() =>
+          handleOpenCreate(tab === 'StockLogs' ? 'ongoing' : 'completed')
+        }
       />
 
       <main className="main">
+        {toast.message && (
+          <div
+            className={`toast ${
+              toast.type === 'error' ? 'toast--error' : 'toast--success'
+            }`}
+            style={{ marginBottom: '16px' }}
+          >
+            {toast.type === 'error' ? (
+              <AlertCircle size={18} />
+            ) : (
+              <CheckCircle2 size={18} />
+            )}{' '}
+            {toast.message}
+          </div>
+        )}
+
         {tab === 'Catalog' && (
           <CatalogPage
+            items={activities}
+            folderName={folderName}
+            loading={loadingActivities}
             isAdmin={isAdmin}
-            onNavigate={(dest) => handleNavigate(dest)}
+            onRefresh={fetchActivities}
+            onNavigate={handleNavigateTab}
+            onSelectItem={handleOpenDetail}
+            onOpenCreate={handleOpenCreate}
+            onEditItem={handleOpenEdit}
+            onDeleteItem={setDeleteTarget}
           />
         )}
 
-        {tab === 'StockLogs' && <StockLogsPage isAdmin={isAdmin} />}
-
-        {tab === 'Favorites' && <FavoritesPage />}
+        {tab === 'StockLogs' && (
+          <StockLogsPage
+            items={activities}
+            loading={loadingActivities}
+            isAdmin={isAdmin}
+            onRefresh={fetchActivities}
+            onSelectItem={handleOpenDetail}
+            onOpenCreate={handleOpenCreate}
+            onEditItem={handleOpenEdit}
+            onDeleteItem={setDeleteTarget}
+          />
+        )}
 
         {tab === 'Warehouse' && (
-          <WarehousePage isAdmin={isAdmin} openUploadSignal={uploadSignal} />
+          <WarehousePage
+            items={activities}
+            folderName={folderName}
+            loading={loadingActivities}
+            isAdmin={isAdmin}
+            onRefresh={fetchActivities}
+            onSelectItem={handleOpenDetail}
+            onOpenCreate={handleOpenCreate}
+            onEditItem={handleOpenEdit}
+            onDeleteItem={setDeleteTarget}
+          />
         )}
 
         {tab === 'Profile' && (
@@ -118,13 +542,47 @@ function App() {
         )}
       </main>
 
+      {/* Pop-up Detail Pengerjaan Scrollable (Bergaya Olshop — bukan halaman terpisah) */}
+      <ActivityDetailModal
+        item={activeDetailItem}
+        isAdmin={isAdmin}
+        togglingStatus={togglingStatus}
+        onClose={handleCloseDetail}
+        onEdit={(item) => handleOpenEdit(item)}
+        onDelete={(item) => setDeleteTarget(item)}
+        onToggleStatus={handleToggleStatus}
+      />
+
+      {/* Modal Form CRUD (Create / Edit) untuk Mode Admin */}
+      <ActivityFormModal
+        open={formModal.open}
+        mode={formModal.mode}
+        defaultStatus={formModal.defaultStatus}
+        initialItem={formModal.item}
+        submitting={submittingForm}
+        progressText={uploadProgress}
+        onClose={() => !submittingForm && setFormModal((f) => ({ ...f, open: false }))}
+        onSubmitCreate={handleCreateActivity}
+        onSubmitEdit={handleEditActivity}
+      />
+
+      {/* Modal Konfirmasi Hapus */}
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Hapus Dokumentasi dari Google Drive?"
+        message={`Foto "${deleteTarget?.name}" akan dihapus permanen dari folder "${folderName}" dan database. Lanjutkan?`}
+        confirmLabel="Ya, Hapus"
+        cancelLabel="Batal"
+        danger
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
       <PWABadge />
       <Footer />
 
-      <BottomNav
-        activeTab={tab}
-        onSelectTab={(newTab) => handleNavigate(newTab)}
-      />
+      <BottomNav activeTab={tab} onSelectTab={handleNavigateTab} />
     </div>
   )
 }
